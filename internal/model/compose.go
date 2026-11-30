@@ -280,7 +280,10 @@ func composeCommandLabel(action string) string {
 
 // composeRunCmd is the default composeExec implementation: it builds the CLI
 // arguments, runs the command under tea.Exec, and reports the captured tail.
-func (m App) composeRunCmd(host compose.Host, project compose.Project, action string) tea.Cmd {
+// composeActionArgs returns the full argv for one compose action, including the
+// docker executable that composeRunner runs. UpArgs/DownArgs return only the
+// docker arguments, so the executable is prepended here.
+func composeActionArgs(host compose.Host, project compose.Project, action string) ([]string, error) {
 	var args []string
 	switch action {
 	case "up":
@@ -288,9 +291,16 @@ func (m App) composeRunCmd(host compose.Host, project compose.Project, action st
 	case "down":
 		args = compose.DownArgs(host, project)
 	default:
+		return nil, fmt.Errorf("unknown compose action %q", action)
+	}
+	return append([]string{"docker"}, args...), nil
+}
+
+func (m App) composeRunCmd(host compose.Host, project compose.Project, action string) tea.Cmd {
+	args, err := composeActionArgs(host, project, action)
+	if err != nil {
 		return func() tea.Msg {
-			return composeDoneMsg{action: action, project: project, exitCode: -1,
-				err: fmt.Errorf("unknown compose action %q", action)}
+			return composeDoneMsg{action: action, project: project, exitCode: -1, err: err}
 		}
 	}
 

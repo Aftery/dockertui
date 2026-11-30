@@ -198,6 +198,40 @@ func TestComposeUpDispatchesWithoutConfirm(t *testing.T) {
 	assert.Equal(t, "up", done.action)
 }
 
+func TestComposeActionArgsPrependDockerExecutable(t *testing.T) {
+	h := compose.Host{
+		Endpoint: "tcp://10.0.0.5:2376",
+		TLS:      true,
+		CACert:   "/ca.pem",
+		Cert:     "/cert.pem",
+		Key:      "/key.pem",
+	}
+	p := compose.Project{Dir: "/app", File: "/app/compose.yaml"}
+
+	for _, action := range []string{"up", "down"} {
+		args, err := composeActionArgs(h, p, action)
+		require.NoError(t, err)
+		require.NotEmpty(t, args)
+		assert.Equal(t, "docker", args[0], "runner executes args[0]; it must be the docker executable")
+		assert.Contains(t, args, action)
+		assert.Contains(t, args, "compose")
+		assert.Less(t, argsIndexOf(args, "--host"), argsIndexOf(args, "compose"),
+			"global flags must precede the compose subcommand")
+	}
+
+	_, err := composeActionArgs(h, p, "restart")
+	require.Error(t, err)
+}
+
+func argsIndexOf(items []string, want string) int {
+	for i, item := range items {
+		if item == want {
+			return i
+		}
+	}
+	return -1
+}
+
 func TestComposeDownRequiresConfirm(t *testing.T) {
 	dir := composeTestDir(t)
 	m, _, _ := newComposeApp(t, dir, []compose.Service{{Name: "web", State: "running"}})
