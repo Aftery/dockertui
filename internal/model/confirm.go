@@ -162,7 +162,7 @@ func (m App) confirmActionCmd(kind resourceKind, action confirmAction, id, name 
 	case confirmPruneImages, confirmPruneNetworks, confirmPruneVolumes:
 		return pruneCmdHost(m.client, m.hostGen, kind)
 	case confirmComposeDown:
-		return m.composeExec(m.composeHost(), m.compose.project, "down")
+		return m.composeDispatch(m.composeHost(), m.compose.project, "down")
 	}
 	return nil
 }

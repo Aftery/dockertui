@@ -76,6 +76,61 @@ func TestComposeOpenMissingFileShowsCandidates(t *testing.T) {
 	assert.Contains(t, app.View(), "compose.yaml")
 }
 
+func TestComposeRetryDetectsAfterFailure(t *testing.T) {
+	dir := t.TempDir() // no compose file yet
+	m, _, calls := newComposeApp(t, dir, []compose.Service{{Name: "web"}})
+
+	next, cmd := m.Update(phase2Key('C'))
+	app := next.(App)
+	require.Nil(t, cmd)
+	require.True(t, app.compose.open)
+	require.Contains(t, app.compose.err, "compose.yaml")
+	require.Empty(t, app.compose.project.File)
+	require.Equal(t, 0, *calls)
+
+	// Creating the file makes the next r retry detection instead of listing an
+	// empty project.
+	require.NoError(t, os.WriteFile(filepath.Join(dir, "compose.yaml"), []byte("services: {}\n"), 0o644))
+
+	next, cmd = app.Update(phase2Key('r'))
+	app = next.(App)
+	require.NotNil(t, cmd)
+	assert.Empty(t, app.compose.err)
+	assert.NotEmpty(t, app.compose.project.File)
+	assert.True(t, app.compose.loading)
+
+	next, _ = app.Update(cmd())
+	app = next.(App)
+	assert.Equal(t, 1, *calls, "a successful retry must start the lister")
+	assert.False(t, app.compose.loading)
+	require.Len(t, app.compose.services, 1)
+}
+
+func TestComposeActionsIgnoredWithoutDetectedProject(t *testing.T) {
+	dir := t.TempDir() // no compose file
+	m, _, _ := newComposeApp(t, dir, nil)
+	execCalls := 0
+	m.composeExec = func(compose.Host, compose.Project, string) tea.Cmd {
+		execCalls++
+		return nil
+	}
+
+	next, cmd := m.Update(phase2Key('C'))
+	app := next.(App)
+	require.Nil(t, cmd)
+	require.Contains(t, app.compose.err, "compose.yaml")
+
+	for _, r := range []rune{'u', 'd'} {
+		next, cmd = app.Update(phase2Key(r))
+		app = next.(App)
+		assert.Nil(t, cmd, "%q must not dispatch a command without a project", r)
+		assert.False(t, app.confirm.open, "%q must not open a confirmation", r)
+	}
+
+	assert.Equal(t, 0, execCalls)
+	assert.Contains(t, app.compose.err, "compose.yaml", "guidance must survive failed actions")
+}
+
 func TestComposeOpenLoadsServicesAndIsolatesKeys(t *testing.T) {
 	dir := composeTestDir(t)
 	services := []compose.Service{
@@ -242,6 +297,88 @@ func TestComposeStaleListIsDropped(t *testing.T) {
 	app = next.(App)
 
 	assert.Equal(t, original, app.compose.services, "a stale generation must not replace services")
+}
+
+func TestComposeDoneAfterCloseIsIgnored(t *testing.T) {
+	dir := composeTestDir(t)
+	m, _, _ := newComposeApp(t, dir, []compose.Service{{Name: "web", State: "running"}})
+	app := openComposeForTest(t, m)
+
+	next, _ := app.Update(phase2Key('q'))
+	app = next.(App)
+	require.False(t, app.compose.open)
+	gen := app.compose.gen
+	toastID := app.toast.id
+
+	next, cmd := app.Update(composeDoneMsg{
+		gen:      gen,
+		action:   "up",
+		stderr:   "boom",
+		exitCode: 1,
+		err:      errors.New("exit status 1"),
+	})
+	app = next.(App)
+
+	assert.Nil(t, cmd, "a done message after close must not schedule a refresh or toast")
+	assert.False(t, app.execOutput.open, "a done message after close must not open the output overlay")
+	assert.Equal(t, toastID, app.toast.id)
+	assert.Equal(t, gen, app.compose.gen)
+	assert.Empty(t, app.compose.err)
+}
+
+func TestComposeDoneBumpsGenToDropInFlightList(t *testing.T) {
+	dir := composeTestDir(t)
+	m, _, _ := newComposeApp(t, dir, []compose.Service{{Name: "web", State: "running"}})
+	app := openComposeForTest(t, m)
+	oldGen := app.compose.gen
+	original := app.compose.services
+
+	next, cmd := app.Update(composeDoneMsg{
+		gen:     oldGen,
+		action:  "up",
+		project: app.compose.project,
+	})
+	app = next.(App)
+	require.NotNil(t, cmd)
+	assert.Equal(t, oldGen+1, app.compose.gen, "finishing a command must invalidate pre-command results")
+	assert.True(t, app.compose.loading)
+
+	// A list result that was already in flight before the command finished.
+	next, _ = app.Update(composeListMsg{
+		gen:      oldGen,
+		project:  app.compose.project,
+		services: []compose.Service{{Name: "stale"}},
+	})
+	app = next.(App)
+	assert.Equal(t, original, app.compose.services, "pre-command list results must be dropped")
+	assert.True(t, app.compose.loading, "the dropped result must not clear loading")
+}
+
+func TestComposeStaleDoneIsDropped(t *testing.T) {
+	dir := composeTestDir(t)
+	m, _, _ := newComposeApp(t, dir, []compose.Service{{Name: "web", State: "running"}})
+	app := openComposeForTest(t, m)
+	staleGen := app.compose.gen
+
+	// Bump the generation so staleGen is a non-zero, older generation.
+	next, _ := app.Update(phase2Key('r'))
+	app = next.(App)
+	require.NotEqual(t, staleGen, app.compose.gen)
+	toastID := app.toast.id
+
+	next, cmd := app.Update(composeDoneMsg{
+		gen:      staleGen,
+		action:   "up",
+		stderr:   "boom",
+		exitCode: 1,
+		err:      errors.New("exit status 1"),
+	})
+	app = next.(App)
+
+	assert.Nil(t, cmd)
+	assert.False(t, app.execOutput.open)
+	assert.Equal(t, toastID, app.toast.id)
+	assert.NotEqual(t, staleGen, app.compose.gen, "a stale done message must not bump the generation")
 }
 
 func TestComposeMouseDoesNotLeak(t *testing.T) {

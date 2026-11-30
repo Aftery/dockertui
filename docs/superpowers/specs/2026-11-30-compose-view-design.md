@@ -1,7 +1,7 @@
 # Compose 视图 · 设计文档
 
 日期：2026年11月30日
-状态：待确认
+状态：已实现
 关联计划：`DOCKTUI_PLAN.md` 第 12 节 Phase 4B 子项 5（Compose 视图）
 
 ## 意图
@@ -149,7 +149,8 @@ j/k:移动  u:up  d:down  r:刷新  Esc:返回
 | 启动目录无 compose 文件 | 覆盖层显示四个候选文件名 + 「配置 `compose_file` 指定路径」提示 |
 | `docker` 不存在 | 显示「未找到 docker CLI，请先安装 Docker」 |
 | compose 插件缺失 | 原样透出 CLI stderr（`docker: 'compose' is not a docker command`） |
-| `config` / `ps` 失败 | 覆盖层显示错误，可按 `r` 重试 |
+| `config --services` 失败 | 覆盖层显示错误，可按 `r` 重试 |
+| `ps` 失败 | 非致命：仍显示服务名，状态按「未启动」展示，可按 `r` 重试 |
 | `up` / `down` 失败 | 恢复 TUI → toast + 输出覆盖层（stdout/stderr/退出码） |
 | 执行期间主机切换 | 不可能（TUI 已挂起）；列表异步结果按 generation 丢弃 |
 | 输出超长 | 每流保留尾部 256 KiB，覆盖层标注「输出已截断」 |

@@ -84,9 +84,21 @@ func (m App) composeHost() compose.Host {
 	}
 }
 
+// detectComposeProject locates the project from the startup directory and the
+// optional compose_file override. It is shared by the initial open and by r,
+// which retries detection after a failure.
+func (m App) detectComposeProject() (compose.Project, error) {
+	startDir, err := m.composeStartDir()
+	if err != nil {
+		return compose.Project{}, fmt.Errorf("无法定位当前目录: %v", err)
+	}
+	return compose.Detect(startDir, m.cfg.ComposeFile)
+}
+
 // openComposeView detects the project synchronously, then loads its services
 // asynchronously. Detection failure is shown inside the overlay without a
-// command, so the user can retry with r or configure compose_file.
+// command, so the user can retry with r after creating a compose file or
+// configure compose_file.
 func (m App) openComposeView() (tea.Model, tea.Cmd) {
 	m.compose.open = true
 	m.compose.loading = false
@@ -95,14 +107,7 @@ func (m App) openComposeView() (tea.Model, tea.Cmd) {
 	m.compose.offset = 0
 	m.compose.err = ""
 
-	startDir, err := m.composeStartDir()
-	if err != nil {
-		m.compose.project = compose.Project{}
-		m.compose.err = fmt.Sprintf("无法定位当前目录: %v", err)
-		return m, nil
-	}
-
-	project, err := compose.Detect(startDir, m.cfg.ComposeFile)
+	project, err := m.detectComposeProject()
 	if err != nil {
 		m.compose.project = compose.Project{}
 		m.compose.err = err.Error()
@@ -114,6 +119,38 @@ func (m App) openComposeView() (tea.Model, tea.Cmd) {
 	m.compose.gen++
 	m.compose.hostGen = m.hostGen
 	return m, m.composeListCmd()
+}
+
+// refreshComposeView reloads the service list. When detection previously
+// failed there is no project to query, so it re-runs detection first; a second
+// failure keeps the guidance visible and starts no command.
+func (m App) refreshComposeView() (tea.Model, tea.Cmd) {
+	if m.compose.project.File == "" {
+		project, err := m.detectComposeProject()
+		if err != nil {
+			m.compose.project = compose.Project{}
+			m.compose.err = err.Error()
+			m.compose.loading = false
+			return m, nil
+		}
+		m.compose.project = project
+	}
+
+	m.compose.loading = true
+	m.compose.err = ""
+	m.compose.gen++
+	m.compose.hostGen = m.hostGen
+	return m, m.composeListCmd()
+}
+
+// composeDispatch runs one compose action. Tests inject composeExec; production
+// leaves it nil and dispatches through composeRunCmd so the done message carries
+// the model's current generation.
+func (m App) composeDispatch(host compose.Host, project compose.Project, action string) tea.Cmd {
+	if m.composeExec != nil {
+		return m.composeExec(host, project, action)
+	}
+	return m.composeRunCmd(host, project, action)
 }
 
 // composeListCmd queries the project's service names and their state.
@@ -143,18 +180,21 @@ func (m App) handleComposeKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case msg.String() == "u":
-		return m, m.composeExec(m.composeHost(), m.compose.project, "up")
+		// No detected project means there is nothing safe to act on.
+		if m.compose.project.File == "" {
+			return m, nil
+		}
+		return m, m.composeDispatch(m.composeHost(), m.compose.project, "up")
 
 	case msg.String() == "d":
+		if m.compose.project.File == "" {
+			return m, nil
+		}
 		m.confirm.openComposeDown(m.compose.project)
 		return m, nil
 
 	case msg.String() == "r":
-		m.compose.loading = true
-		m.compose.err = ""
-		m.compose.gen++
-		m.compose.hostGen = m.hostGen
-		return m, m.composeListCmd()
+		return m.refreshComposeView()
 
 	case key.Matches(msg, m.keys.Up):
 		m.composeMoveCursor(-1)
@@ -202,12 +242,19 @@ func (m App) handleComposeList(msg composeListMsg) (tea.Model, tea.Cmd) {
 // handleComposeDone refreshes the services and reports the command outcome. A
 // failure also opens the read-only output overlay.
 func (m App) handleComposeDone(msg composeDoneMsg) (tea.Model, tea.Cmd) {
-	// The default runner cannot know the compose generation when it is invoked
-	// (the field is a bound method value), so gen 0 means "current".
+	// The overlay may have been closed while the suspended command ran.
+	if !m.compose.open {
+		return m, nil
+	}
+	// gen 0 means an injected test runner did not record a generation; a real
+	// dispatched command always carries the model's generation.
 	if msg.gen != 0 && msg.gen != m.compose.gen {
 		return m, nil
 	}
 
+	// Bump the generation before scheduling the refresh so list results that
+	// were already in flight before the command finish are dropped.
+	m.compose.gen++
 	m.compose.loading = true
 	m.compose.err = ""
 	refresh := m.composeListCmd()

@@ -38,7 +38,7 @@
 **Interfaces:**
 - Produces: `Project{Dir, File string}`、`Detect(startDir, override string) (Project, error)`、`Host{Endpoint string; TLS bool; CACert, Cert, Key string}`、`GlobalArgs(Host) []string`、`ServicesArgs/PSArgs/UpArgs/DownArgs(Host, Project) []string`、`ServiceState{State, Image, Ports string}`、`Service{Name, State, Image, Ports string}`、`ParseServices(string) []string`、`ParsePS(string) (map[string]ServiceState, error)`、`MergeServices([]string, map[string]ServiceState) []Service`、`List(ctx, Host, Project) ([]Service, error)`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 在 `compose_test.go` 覆盖：
 
@@ -62,12 +62,12 @@ assert.Equal(t, "running", got[0].State)
 assert.Equal(t, "8080->80/tcp, 443->443/tcp", got[0].Ports)
 ```
 
-- [ ] **Step 2: 运行并确认失败**
+- [x] **Step 2: 运行并确认失败**
 
 Run: `go test ./internal/compose/`
 Expected: FAIL（包/符号不存在）。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `Detect`：`override` 为空时按 `compose.yaml`、`compose.yml`、`docker-compose.yaml`、`docker-compose.yml` 顺序；否则相对 `startDir` 取绝对路径，必须存在且为普通文件。`startDir` 为空时用 `os.Getwd()`。
 
@@ -90,7 +90,7 @@ type psEntry struct {
 
 `List`：依次执行 `ServicesArgs`（10s 超时）和 `PSArgs`（15s 超时），使用 `exec.CommandContext`，stderr 非空时并入错误；`config --services` 失败直接返回错误；`ps` 失败返回服务名 + 空状态（未创建）而非整体失败。
 
-- [ ] **Step 4: 验证通过**
+- [x] **Step 4: 验证通过**
 
 Run: `go test ./internal/compose/`
 Expected: PASS。
@@ -107,7 +107,7 @@ Expected: PASS。
 **Interfaces:**
 - Produces: `config.Config.ComposeFile`、`ui.KeyMap.Compose`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```go
 // config_test.go
@@ -124,16 +124,16 @@ func TestKeyMapPhase5ComposeBindingAndOverride(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 确认失败**
+- [x] **Step 2: 确认失败**
 
 Run: `go test ./internal/config/ ./internal/ui/`
 Expected: FAIL（字段/绑定不存在）。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 配置只加字段，不做默认值或校验（文件在打开视图时才探测）。键位在 `DefaultKeyMap` 初始化，并在覆盖区加 `applyOverride(&km.Compose, overrides["compose"])`。
 
-- [ ] **Step 4: 验证**
+- [x] **Step 4: 验证**
 
 Run: `go test ./internal/config/ ./internal/ui/`
 Expected: PASS。
@@ -149,7 +149,7 @@ Expected: PASS。
 **Interfaces:**
 - Produces: `type composeRunner struct { args, env []string; stdout, stderr *tailBuffer; outW, errW io.Writer; code int }`、`func (r *composeRunner) Run() error`、`SetStdin/SetStdout/SetStderr`、`type tailBuffer struct{ limit int; data []byte; truncated bool }`、`func (t *tailBuffer) Write(p []byte) (int, error) { ... }`、`func (t *tailBuffer) String() string`、`Truncated() bool`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```go
 func TestComposeRunnerTeesOutputAndReportsExitCode(t *testing.T) {
@@ -172,16 +172,16 @@ func TestTailBufferKeepsTailAndMarksTruncated(t *testing.T) {
 }
 ```
 
-- [ ] **Step 2: 确认失败**
+- [x] **Step 2: 确认失败**
 
 Run: `go test ./internal/model/ -run ComposeRunner`
 Expected: FAIL（符号不存在）。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 `Run`：`exec.Command(args[0], args[1:]...)`，`Stdin` 为注入 reader（nil 用 `os.Stdin`），stdout/stderr 用 `io.MultiWriter(terminal writer, tailBuffer)`；`ExitError` 时记录 `ExitCode()` 并原样返回。`SetStdout(w)` 为 nil 时忽略。
 
-- [ ] **Step 4: 验证**
+- [x] **Step 4: 验证**
 
 Run: `go test ./internal/model/ -run 'ComposeRunner|TailBuffer'`
 Expected: PASS。
@@ -204,7 +204,7 @@ Expected: PASS。
 - Consumes: Task 1 全部符号、Task 3 的 `composeRunner`、`confirmDialog`、`execOutput`。
 - Produces: `composeView`；`App.compose`；消息 `composeListMsg{hostGen, gen uint64; project compose.Project; services []compose.Service; err error}`、`composeDoneMsg{gen uint64; action string; project compose.Project; stdout, stderr string; exitCode int; truncated bool; err error}`。
 
-- [ ] **Step 1: 写失败测试**
+- [x] **Step 1: 写失败测试**
 
 ```go
 func TestComposeOpenMissingFileShowsCandidates(t *testing.T)   // cfg.ComposeFile 指向空目录，按 C，compose.open 且 err 含 compose.yaml
@@ -219,12 +219,12 @@ func TestComposeMouseDoesNotLeak(t *testing.T)                 // modalOpen() tr
 
 测试通过 `m.composeList = func(...)` 与 `m.composeExec = func(...) tea.Cmd` 注入，不启动真实 docker。
 
-- [ ] **Step 2: 确认失败**
+- [x] **Step 2: 确认失败**
 
 Run: `go test ./internal/model/ -run Compose`
 Expected: FAIL。
 
-- [ ] **Step 3: 实现**
+- [x] **Step 3: 实现**
 
 - `openComposeView`：`compose.Detect(startDir(), cfg.ComposeFile)`；startDir 用 `os.Getwd()`（测试可注入 App 字段 `composeStartDir func() (string, error)`）。失败设置 `err`；成功 `loading=true` 并返回 `composeListCmd`。
 - `composeListCmd`：`m.composeList(ctx, host, project)`；结果 `composeListMsg` 带 `hostGen/composeGen`。
@@ -236,7 +236,7 @@ Expected: FAIL。
 - `execOutput.View`：`heading` 非空则用它，否则保持 `容器 <title> 命令输出`。
 - 渲染：标题 + 项目路径；表格列 `状态/服务/镜像/端口`；空列表提示；错误红字；底部键位提示。
 
-- [ ] **Step 4: 验证**
+- [x] **Step 4: 验证**
 
 Run: `go test ./internal/model/`
 Expected: PASS，且既有 exec/prune/create 测试不回归。
@@ -250,11 +250,11 @@ Expected: PASS，且既有 exec/prune/create 测试不回归。
 - Modify: `DOCKTUI_PLAN.md`（4B 验收勾选 Compose；第 18 节补 Compose 变更清单；剩余开放问题移除 Compose）
 - Modify: `DOCKTUI_PLAN.md` 第 16 节视情况（Compose 不在总验收项）
 
-- [ ] **Step 1: 更新文档**
+- [x] **Step 1: 更新文档**
 
 说明：`C` 打开、`u`/`d` 行为、确认、host 透传、无 compose 文件的提示、`compose_file` 示例。
 
-- [ ] **Step 2: 全量验证**
+- [x] **Step 2: 全量验证**
 
 ```bash
 gofmt -l .
@@ -267,7 +267,7 @@ GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null .
 
 Expected: 全部通过 / 无输出。
 
-- [ ] **Step 3: 手动冒烟（有 daemon 时）**
+- [x] **Step 3: 手动冒烟（有 daemon 时）**
 
 在含 `compose.yaml` 的目录启动，按 `C` 查看服务，`u` 启动，`d` 确认 down；无 daemon 时至少验证「未找到 compose 文件」与「CLI 连接失败」提示不 panic。
 

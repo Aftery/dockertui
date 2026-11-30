@@ -154,7 +154,7 @@ Press `C` on any list tab to open a full-screen overlay for the Compose project 
 
 **Project detection.** Without configuration, dockertui probes the startup directory for `compose.yaml`, `compose.yml`, `docker-compose.yaml`, then `docker-compose.yml`; the first regular file wins. Set the optional `compose_file` config key to point elsewhere; a relative path resolves against the startup directory. If no file is found, the overlay lists the four candidate names and suggests setting `compose_file`.
 
-**Service list.** Services come from `docker compose config --services`, merged with container state, image, and published ports from `docker compose ps --all --format json`. A service with no container yet is shown as `未启动` (not started). Move with `j`/`k`, `g`/`G`, and `PgUp`/`PgDn`; `r` reloads the list.
+**Service list.** Services come from `docker compose config --services`, merged with container state, image, and published ports from `docker compose ps --all --format json`. A service with no container yet is shown as `未启动` (not started). If `ps` cannot be queried the service names are still listed as `未启动`; only a `config --services` failure is shown as an error. Move with `j`/`k`, `g`/`G`, and `PgUp`/`PgDn`; `r` reloads the list (and retries project detection if no compose file was found).
 
 **Actions.**
 

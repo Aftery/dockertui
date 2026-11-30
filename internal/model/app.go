@@ -293,7 +293,8 @@ func newApp(cfg config.Config, host config.HostConfig, client dockerx.Client) Ap
 	app.detail = newDetailView(app.width, app.bodyAreaHeight())
 	app.execOutput.setSize(app.width, app.bodyAreaHeight())
 	app.composeList = compose.List
-	app.composeExec = app.composeRunCmd
+	// composeExec stays nil in production: composeDispatch then resolves the
+	// current generation through composeRunCmd. Tests set it to stub the runner.
 	app.composeStartDir = os.Getwd
 	return app
 }

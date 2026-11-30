@@ -357,6 +357,9 @@ func runDocker(ctx context.Context, timeout time.Duration, args ...string) (stri
 	cmd.Stderr = &stderr
 
 	if err := cmd.Run(); err != nil {
+		if errors.Is(err, exec.ErrNotFound) {
+			return stdout.String(), fmt.Errorf("未找到 docker CLI，请先安装 Docker: %w", err)
+		}
 		if msg := strings.TrimSpace(stderr.String()); msg != "" {
 			return stdout.String(), fmt.Errorf("docker %s: %w: %s", strings.Join(args, " "), err, msg)
 		}

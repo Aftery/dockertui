@@ -228,6 +228,16 @@ func TestListIsFatalWhenServicesFail(t *testing.T) {
 	assert.Contains(t, err.Error(), "compose plugin missing")
 }
 
+func TestListReportsMissingDockerCLI(t *testing.T) {
+	// An empty PATH guarantees LookPath cannot find docker.
+	t.Setenv("PATH", t.TempDir())
+
+	got, err := List(context.Background(), Host{}, Project{Dir: "/work", File: "/work/compose.yaml"})
+	require.Error(t, err)
+	assert.Nil(t, got)
+	assert.Contains(t, err.Error(), "未找到 docker CLI，请先安装 Docker")
+}
+
 func TestListKeepsNamesWhenPSFails(t *testing.T) {
 	installFakeDocker(t, `case "$*" in
   *" config --services") printf 'web\nworker\n' ;;
