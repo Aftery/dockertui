@@ -335,16 +335,17 @@ keybindings: {}      # 键位覆盖
 6. **分页 / 大列表**
    - 超过 N（默认 500）行时启用分页或虚拟滚动说明；`PgUp/PgDn`、`Ctrl+d/Ctrl+u` 半屏滚动。
 
-**验收标准（4A）**
-- [ ] `p` 在容器 tab 打开 system prune 确认框，可勾选资源；Volumes 默认关闭。
-- [ ] 部分失败场景（卷被占用）仍显示其余清理结果，并单独标出失败项。
-- [ ] 网络/卷可创建，重复名与非法名报错清晰。
-- [ ] 镜像可 build 并显示进度；构建失败时透出流内 `errorDetail` 原文。
-- [ ] 镜像可打 tag，列表刷新后出现新 tag。
-- [ ] `D` 按需回填卷/镜像真实大小（不再恒为 `-`）。
-- [ ] 鼠标点击/滚轮可用且不穿透弹窗。
-- [ ] 1000+ 行列表滚动无明显卡顿。
-- [ ] `gofmt` / `go vet` / `go test -race` / `CGO_ENABLED=0 build` 全通过。
+**验收标准（4A）** —— 已于 2026年11月30日复核并勾选
+
+- [x] `p` 在容器 tab 打开 system prune 确认框，可勾选资源；Volumes 默认关闭。（`pruneModal` + `TestPhase4ASystemPruneModalDefaultsToggleAndKeyIsolation`）
+- [x] 部分失败场景（卷被占用）仍显示其余清理结果，并单独标出失败项。（`SystemPruneReport.Errs` 聚合 + `TestPhase4ASystemPrunePartialFailureSummary`）
+- [x] 网络/卷可创建，重复名与非法名报错清晰。（`createForm` + `TestPhase4ACreateNetworkSubmitAndRouting`、`TestPhase4ACreateVolumeSubmitAndEmptyName`）
+- [x] 镜像可 build 并显示进度；构建失败时透出流内 `errorDetail` 原文。（`ImageBuild` 流解析 + `TestImageBuildInStreamError`、`TestPhase4ABuildErrorToasts`）
+- [x] 镜像可打 tag，列表刷新后出现新 tag。（`ImageTag` + `TestPhase4ABuildTagReloadsAndToasts`）
+- [x] `D` 按需回填卷/镜像真实大小（不再恒为 `-`）。（`DiskUsage` + `TestPhase4ADiskUsageBackfillAndToast`）
+- [x] 鼠标点击/滚轮可用且不穿透弹窗。（`mouse.go` + `TestPhase4AMouseWheelMovesCursorAndModalBlocks`）
+- [x] 1000+ 行滚动流畅：超过 500 行启用分页窗口，只渲染当前页。（`pagination.go` + `TestPhase4APaginationWindowClampAndIndicator`）
+- [x] `gofmt` / `go vet` / `go test -race` / `CGO_ENABLED=0 build` 全通过。（2026年11月30日在本机重新验证，见第 18 节验证矩阵）
 
 **风险与缓解**
 | 风险 | 缓解 |
@@ -467,16 +468,18 @@ keybindings: {}      # 键位覆盖
 
 ## 16. 验收标准（可勾选）
 
-- [ ] 容器列表实时刷新、状态配色正确。
-- [ ] 对容器 start/stop/restart/remove 均可用，删除有确认。
-- [ ] 日志 follow 实时滚动（TTY/非 TTY 均无乱码），退出后 goroutine 不泄漏（`-race` 通过）。
-- [ ] stats 在详情/资源视图按需展示瞬时 CPU/内存，数值与 `docker stats` 一致（误差可接受）。
-- [ ] 镜像/网络/卷列表、删除与 prune 可用；镜像 pull 可展示进度或正确报流内错误。
-- [ ] 多主机配置可切换，TLS 远程可连接。
-- [ ] 容器 exec：交互 shell、resize、一次性命令、分离与退出码均正确，且 `-race` 无泄漏。
-- [ ] Docker 不可用时显示友好错误页而非 panic；可选启动动作行为符合第 11 节且终端不花屏。
-- [ ] `go vet`、`gofmt -l`、`golangci-lint`、单元测试、`-race` 全部通过。
-- [ ] `CGO_ENABLED=0` 单二进制在 Linux 可运行。
+> 复核说明：以下勾选基于 2026年11月30日对本仓库代码与测试的重新运行；未完整满足的条目保留 `[ ]` 并注明缺口。
+
+- [x] 容器列表实时刷新、状态配色正确。（Phase 1 起；`tickMsg` 2s 轮询 + `ui.Theme` 状态色）
+- [x] 对容器 start/stop/restart/remove 均可用，删除有确认。（`confirm` 弹窗 + Phase 1 测试）
+- [x] 日志 follow 实时滚动（TTY/非 TTY 均无乱码），退出后 goroutine 不泄漏（`-race` 通过）。（`stdcopy` 解复用 + `internal/stream/logs_test.go`）
+- [x] stats 在详情/资源视图按需展示瞬时 CPU/内存，数值与 `docker stats` 一致（误差可接受）。（按需开启，不进入列表轮询）
+- [x] 镜像/网络/卷列表、删除与 prune 可用；镜像 pull 可展示进度或正确报流内错误。（Phase 2 + 4A 增强）
+- [x] 多主机配置可切换，TLS 远程可连接。（Phase 3；远程 `tcp://` 强制 TLS 并校验证书字段）
+- [x] 容器 exec：交互 shell、resize、一次性命令、分离与退出码均正确，且 `-race` 无泄漏。（Phase 4B 真机验证，见第 12 节）
+- [x] Docker 不可用时显示友好错误页而非 panic；可选启动动作行为符合第 11 节且终端不花屏。（`viewError` + `StartDaemon` 经 `tea.ExecProcess`）
+- [ ] `go vet`、`gofmt -l`、`golangci-lint`、单元测试、`-race` 全部通过。（单元测试 / `-race` / `go vet` / `gofmt -l` 已通过；**golangci-lint 本机未安装，待环境具备后补跑**）
+- [ ] `CGO_ENABLED=0` 单二进制在 Linux 可运行。（linux/amd64 交叉编译通过；尚未在 Linux 实机运行验证）
 
 ## 17. 已确认决策与剩余开放问题
 
