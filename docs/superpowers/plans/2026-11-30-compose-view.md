@@ -267,9 +267,11 @@ GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null .
 
 Expected: 全部通过 / 无输出。
 
-- [x] **Step 3: 手动冒烟（有 daemon 时）**
+- [ ] **Step 3: 手动冒烟（有 daemon 时）**
 
 在含 `compose.yaml` 的目录启动，按 `C` 查看服务，`u` 启动，`d` 确认 down；无 daemon 时至少验证「未找到 compose 文件」与「CLI 连接失败」提示不 panic。
+
+> 未执行：实现期间本机 Docker daemon 不可用（compose CLI v2.13.0 存在），无法做真机 up/down 冒烟。自动化覆盖了检测失败、CLI 缺失、up/down 分派与失败输出路径。
 
 ## Self-Review
 
