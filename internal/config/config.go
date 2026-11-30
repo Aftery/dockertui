@@ -34,6 +34,9 @@ type Config struct {
 	// ExecDetachKeys lists the keys that detach an interactive exec session,
 	// comma separated. Defaults to DefaultExecDetachKeys.
 	ExecDetachKeys string `yaml:"exec_detach_keys"`
+	// ComposeFile optionally points at a Compose file. Empty means the compose
+	// view auto-detects one; config does not resolve or validate the path.
+	ComposeFile string `yaml:"compose_file"`
 }
 
 // DefaultExecDetachKeys detaches with Ctrl+] anywhere, or with a standalone Esc.

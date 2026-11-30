@@ -62,6 +62,7 @@ func (h helpOverlay) View(width, height int, keys ui.KeyMap, theme ui.Theme) str
 				{keys.Logs.Help().Key, "查看实时日志（仅容器）"},
 				{keys.Stats.Help().Key, "查看实时资源（仅容器）"},
 				{keys.Exec.Help().Key, "进入容器终端 / 执行一次性命令（仅运行中的容器）"},
+				{keys.Compose.Help().Key, "打开 Compose 视图"},
 				{keys.Refresh.Help().Key, "立即刷新当前列表 / 详情"},
 			},
 		},

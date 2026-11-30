@@ -60,6 +60,18 @@ hosts:
 	require.Len(t, cfg.Hosts, 2)
 }
 
+// TestLoadComposeFile: compose_file is an optional pass-through string. Config
+// neither defaults nor validates it; the compose view probes the path on open.
+func TestLoadComposeFile(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte("compose_file: /tmp/app/compose.yaml\n"), 0o600))
+
+	cfg, err := Load(path)
+	require.NoError(t, err)
+	assert.Equal(t, "/tmp/app/compose.yaml", cfg.ComposeFile)
+}
+
 // writeFakeCerts creates placeholder TLS file paths so validation can stat them.
 func writeFakeCerts(t *testing.T, dir string) (ca, cert, key string) {
 	t.Helper()

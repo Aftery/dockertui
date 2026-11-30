@@ -55,6 +55,9 @@ dockertui/
     ├── config/                # 配置结构体、加载/校验/默认值
     │   ├── config.go
     │   └── config_test.go
+    ├── compose/               # Compose 项目探测、CLI 参数与输出解析（Phase 4B）
+    │   ├── compose.go
+    │   └── compose_test.go
     ├── dockerx/               # Docker 客户端封装（接口 + DTO + 实现，可 mock）
     │   ├── client.go          # Dockerx 接口定义 + 工厂 + 领域 DTO
     │   ├── containers.go      # List/Start/Stop/Restart/Remove/Logs/Stats/Inspect
@@ -172,6 +175,7 @@ type Client interface {
 | `b` / `T` | 构建镜像 / 给镜像打 tag（Phase 4A） |
 | `D` | 按需拉取 `/system/df` 真实用量（Phase 4A） |
 | `e` | 进入容器 exec（Phase 4B）：空行=交互 shell，单词=TTY 程序，多词=一次性命令 |
+| `C` | 打开 Compose 视图（Phase 4B）：`u` up / `d` down / `r` 刷新 |
 | `l` | 查看日志 |
 | `t` | 查看资源 |
 | `h` | 切换 Docker host |
@@ -335,16 +339,17 @@ keybindings: {}      # 键位覆盖
 6. **分页 / 大列表**
    - 超过 N（默认 500）行时启用分页或虚拟滚动说明；`PgUp/PgDn`、`Ctrl+d/Ctrl+u` 半屏滚动。
 
-**验收标准（4A）**
-- [ ] `p` 在容器 tab 打开 system prune 确认框，可勾选资源；Volumes 默认关闭。
-- [ ] 部分失败场景（卷被占用）仍显示其余清理结果，并单独标出失败项。
-- [ ] 网络/卷可创建，重复名与非法名报错清晰。
-- [ ] 镜像可 build 并显示进度；构建失败时透出流内 `errorDetail` 原文。
-- [ ] 镜像可打 tag，列表刷新后出现新 tag。
-- [ ] `D` 按需回填卷/镜像真实大小（不再恒为 `-`）。
-- [ ] 鼠标点击/滚轮可用且不穿透弹窗。
-- [ ] 1000+ 行列表滚动无明显卡顿。
-- [ ] `gofmt` / `go vet` / `go test -race` / `CGO_ENABLED=0 build` 全通过。
+**验收标准（4A）** —— 已于 2026年11月30日复核并勾选
+
+- [x] `p` 在容器 tab 打开 system prune 确认框，可勾选资源；Volumes 默认关闭。（`pruneModal` + `TestPhase4ASystemPruneModalDefaultsToggleAndKeyIsolation`）
+- [x] 部分失败场景（卷被占用）仍显示其余清理结果，并单独标出失败项。（`SystemPruneReport.Errs` 聚合 + `TestPhase4ASystemPrunePartialFailureSummary`）
+- [x] 网络/卷可创建，重复名与非法名报错清晰。（`createForm` + `TestPhase4ACreateNetworkSubmitAndRouting`、`TestPhase4ACreateVolumeSubmitAndEmptyName`）
+- [x] 镜像可 build 并显示进度；构建失败时透出流内 `errorDetail` 原文。（`ImageBuild` 流解析 + `TestImageBuildInStreamError`、`TestPhase4ABuildErrorToasts`）
+- [x] 镜像可打 tag，列表刷新后出现新 tag。（`ImageTag` + `TestPhase4ABuildTagReloadsAndToasts`）
+- [x] `D` 按需回填卷/镜像真实大小（不再恒为 `-`）。（`DiskUsage` + `TestPhase4ADiskUsageBackfillAndToast`）
+- [x] 鼠标点击/滚轮可用且不穿透弹窗。（`mouse.go` + `TestPhase4AMouseWheelMovesCursorAndModalBlocks`）
+- [x] 1000+ 行滚动流畅：超过 500 行启用分页窗口，只渲染当前页。（`pagination.go` + `TestPhase4APaginationWindowClampAndIndicator`）
+- [x] `gofmt` / `go vet` / `go test -race` / `CGO_ENABLED=0 build` 全通过。（2026年11月30日在本机重新验证，见第 18 节验证矩阵）
 
 **风险与缓解**
 | 风险 | 缓解 |
@@ -409,9 +414,10 @@ keybindings: {}      # 键位覆盖
    - 确保 `-race` 下无 goroutine 泄漏：stdin 用 `cancelreader` 可中断、`SIGWINCH` watcher 有显式停止信号、输出 copier 在关闭连接后有限等待（2s grace）；测试覆盖「连续 50 次进出不累积」。
    - 分离键可配置（`exec_detach_keys`，默认 `ctrl+],esc`）：`Ctrl+]` 任意位置有效；`Esc` **仅当整块输入只有一个字节**时才算分离键，因此方向键/Alt+键等转义序列仍会原样送入容器。
 
-5. **Compose 视图（可选子项，若时间不足可再次顺延）**
-   - 解析 `compose.yaml`/`docker-compose.yml` 的 services 列表；`u` / `d` 触发 up/down。
-   - 依赖 `docker compose` CLI（SDK 无 Compose API），需以 `tea.ExecProcess` 挂起执行并捕获输出。
+5. **Compose 视图（已实现）**
+   - 在启动目录按 `compose.yaml` → `compose.yml` → `docker-compose.yaml` → `docker-compose.yml` 顺序探测，可选 `compose_file` 覆盖；服务列表来自 `docker compose config --services` 与 `ps --all --format json`。
+   - 列表页按 `C` 打开全屏覆盖层，`Esc`/`q` 关闭；`u` 无确认执行 `up -d`，`d` 经确认执行 `down`（命名卷默认保留），`r` 刷新。
+   - 依赖 `docker compose` CLI（SDK 无 Compose API）。⚠️ **事实校正**：采用 `tea.Exec` + 自定义 `ExecCommand`（`internal/model/compose_runner.go`），而非 `tea.ExecProcess`——后者只接受 `*exec.Cmd`，无法在把输出交给终端的同时捕获尾部。docker 全局参数（`--host`/TLS）透传给 compose，命令作用于当前选中的 host。
 
 **验收标准（4B）**
 - [x] 在运行中的容器内获得可交互 shell，输入输出正确、无回显错乱。（runner 在 `tea.Exec` 释放终端后自行 `MakeRaw`/`Restore`，这是修复回显错乱的关键）
@@ -420,7 +426,7 @@ keybindings: {}      # 键位覆盖
 - [x] `Ctrl+C`、`Esc`、容器被删除、网络中断四种退出路径均能恢复 TUI 且无花屏。（分离键/信号 → detach；流错误 → 带错误返回并刷新；`tea.Exec` 返回后 BT 自行 `RestoreTerminal` + repaint）
 - [x] 会话退出码正确显示。（`ExecSession.ExitCode` → toast；非零退出码用错误色）
 - [x] `-race` 下无 goroutine 泄漏；反复进出 50 次不累积。（`TestPhase4BRunnerNoGoroutineLeakOnRepeat`）
-- [ ] Compose（若实现）可 up/down 并透出 CLI 错误。（**本轮未实现**，按计划允许顺延）
+- [x] Compose 可 up/down 并透出 CLI 错误。（`internal/compose` + `internal/model/compose*`；up/down 经 `tea.Exec` 执行，失败弹出只读「Compose 命令输出」覆盖层。**真机已验证**：Docker 20.10.21 + Compose v2.13.0 上 `C` → `u` → `d` 全流程通过；冒烟发现并修复 up/down 缺少 `docker` 可执行名的集成缺陷，见 commit `0f1dbb7` 及回归测试）
 
 **风险与缓解**
 | 风险 | 缓解 |
@@ -467,16 +473,18 @@ keybindings: {}      # 键位覆盖
 
 ## 16. 验收标准（可勾选）
 
-- [ ] 容器列表实时刷新、状态配色正确。
-- [ ] 对容器 start/stop/restart/remove 均可用，删除有确认。
-- [ ] 日志 follow 实时滚动（TTY/非 TTY 均无乱码），退出后 goroutine 不泄漏（`-race` 通过）。
-- [ ] stats 在详情/资源视图按需展示瞬时 CPU/内存，数值与 `docker stats` 一致（误差可接受）。
-- [ ] 镜像/网络/卷列表、删除与 prune 可用；镜像 pull 可展示进度或正确报流内错误。
-- [ ] 多主机配置可切换，TLS 远程可连接。
-- [ ] 容器 exec：交互 shell、resize、一次性命令、分离与退出码均正确，且 `-race` 无泄漏。
-- [ ] Docker 不可用时显示友好错误页而非 panic；可选启动动作行为符合第 11 节且终端不花屏。
-- [ ] `go vet`、`gofmt -l`、`golangci-lint`、单元测试、`-race` 全部通过。
-- [ ] `CGO_ENABLED=0` 单二进制在 Linux 可运行。
+> 复核说明：以下勾选基于 2026年11月30日对本仓库代码与测试的重新运行；未完整满足的条目保留 `[ ]` 并注明缺口。
+
+- [x] 容器列表实时刷新、状态配色正确。（Phase 1 起；`tickMsg` 2s 轮询 + `ui.Theme` 状态色）
+- [x] 对容器 start/stop/restart/remove 均可用，删除有确认。（`confirm` 弹窗 + Phase 1 测试）
+- [x] 日志 follow 实时滚动（TTY/非 TTY 均无乱码），退出后 goroutine 不泄漏（`-race` 通过）。（`stdcopy` 解复用 + `internal/stream/logs_test.go`）
+- [x] stats 在详情/资源视图按需展示瞬时 CPU/内存，数值与 `docker stats` 一致（误差可接受）。（按需开启，不进入列表轮询）
+- [x] 镜像/网络/卷列表、删除与 prune 可用；镜像 pull 可展示进度或正确报流内错误。（Phase 2 + 4A 增强）
+- [x] 多主机配置可切换，TLS 远程可连接。（Phase 3；远程 `tcp://` 强制 TLS 并校验证书字段）
+- [x] 容器 exec：交互 shell、resize、一次性命令、分离与退出码均正确，且 `-race` 无泄漏。（Phase 4B 真机验证，见第 12 节）
+- [x] Docker 不可用时显示友好错误页而非 panic；可选启动动作行为符合第 11 节且终端不花屏。（`viewError` + `StartDaemon` 经 `tea.ExecProcess`）
+- [ ] `go vet`、`gofmt -l`、`golangci-lint`、单元测试、`-race` 全部通过。（单元测试 / `-race` / `go vet` / `gofmt -l` 已通过；**golangci-lint 本机未安装，待环境具备后补跑**）
+- [ ] `CGO_ENABLED=0` 单二进制在 Linux 可运行。（linux/amd64 交叉编译通过；尚未在 Linux 实机运行验证）
 
 ## 17. 已确认决策与剩余开放问题
 
@@ -498,7 +506,6 @@ keybindings: {}      # 键位覆盖
   - `Esc` 作为分离键有选择性：仅当整块输入恰为 1 字节时生效，转义序列原样透传；`exec_detach_keys` 可改为 `ctrl+]`。
 
 **剩余开放问题**
-- Compose 视图（`u`/`d` 调 `docker compose`）本轮未实现，按计划允许再次顺延。
 - `golangci-lint` 未在本机安装，`make lint` 待环境具备后执行；`gofmt`/`go vet`/`go test -race`/`CGO_ENABLED=0 build` 已通过。
 
 **Phase 4B 真机验证结果（已在本机 Docker daemon 上跑通）**
@@ -557,19 +564,48 @@ PASS
 | `README.md` | Features、键位表、配置示例、新增「Container exec」章节 |
 | `DOCKTUI_PLAN.md` | 第 12 节 4B 四条事实校正、验收勾选、风险表、边界情况、第 18 节本节 |
 
-**验证矩阵（本机全部通过）**
+**Compose 视图（Task 5 追加）**
 
-| 命令 | 结果 |
+新增文件：
+
+| 文件 | 职责 |
 |---|---|
-| `gofmt -l .` | 无输出 |
-| `go vet ./...` | 通过 |
-| `go test ./...` | 全部 ok |
-| `go test -race ./...` | 全部 ok |
-| `make build`（`CGO_ENABLED=0`） | 产出 `bin/dockertui` |
-| `GOOS=windows GOARCH=amd64` 交叉编译 | rc=0 |
-| `GOOS=darwin GOARCH=arm64` 交叉编译 | rc=0 |
-| `DOCKER_INTEGRATION=1 go test -race -run TestIntegration ./internal/dockerx/` | 全部 ok（含真机 exec） |
+| `internal/compose/compose.go` | 项目探测（四个候选名 + `compose_file`）、host 全局参数、`config --services` / `ps` / `up` / `down` 参数、服务与 ps 输出解析 |
+| `internal/model/compose.go` | 全屏覆盖层状态、按键独占、异步加载（generation 丢弃过期结果）、up/down 分派与完成处理 |
+| `internal/model/compose_runner.go` | `tea.ExecCommand` runner：终端与尾缓冲 tee、退出码、每流 256 KiB 截断 |
+| `internal/compose/compose_test.go` | 探测顺序、相对 override、host 参数、服务/ps 解析、多容器状态合并、List 失败语义 |
+| `internal/model/compose_test.go` | 打开/加载、按键独占、`u` 无确认、`d` 确认、失败输出覆盖层、过期结果、鼠标不穿透、渲染 |
+| `internal/model/compose_runner_test.go` | runner 输出 tee、退出码、尾缓冲截断 |
+| `internal/ui/keys_phase5_test.go` | `C` 绑定与既有键位无冲突、支持 `compose` 覆盖 |
+
+修改文件：
+
+| 文件 | 变更 |
+|---|---|
+| `internal/model/app.go` | 新增 compose 字段与默认实现；`composeListMsg`/`composeDoneMsg` 分派；列表页 `C` 入口；覆盖层渲染与按键优先 |
+| `internal/model/confirm.go` | 新增 `confirmComposeDown` 与 `openComposeDown`（down 确认，提示命名卷保留） |
+| `internal/model/exec_output.go` | 新增 `heading` 字段与 `openCompose`（标题「Compose 命令输出」，容器 exec 行为不变） |
+| `internal/model/mouse.go` | `modalOpen()` 纳入 `compose.open`（鼠标不穿透） |
+| `internal/model/list_view.go` | 四个资源列表的状态栏 hint 加入 `C:Compose`（详情页不变） |
+| `internal/model/help.go` | 帮助页新增 Compose 条目 |
+| `internal/config/config.go` | `Config` 新增 `ComposeFile`（yaml `compose_file`） |
+| `internal/config/config_test.go` | 既有测试文件补充 `compose_file` 加载用例 |
+| `internal/ui/keys.go` | `KeyMap` 新增 `Compose`，默认 `C`，支持 `compose` 覆盖键 |
+
+**验证矩阵（`gofmt` 至 Linux 交叉编译六行为 Task 5 本次重新运行；其余行沿用 Phase 4B 当时的记录，Task 5 未重跑）**
+
+| 命令 | 结果 | 来源 |
+|---|---|---|
+| `gofmt -l .` | 无输出 | Task 5 本次 |
+| `go vet ./...` | 通过 | Task 5 本次 |
+| `go test ./...` | 全部 ok | Task 5 本次 |
+| `go test -race ./...` | 全部 ok | Task 5 本次 |
+| `CGO_ENABLED=0 go build ./...` | rc=0 | Task 5 本次 |
+| `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null .` | rc=0 | Task 5 本次 |
+| `make build`（`CGO_ENABLED=0`） | 产出 `bin/dockertui` | Phase 4B 记录 |
+| `GOOS=windows GOARCH=amd64` 交叉编译 | rc=0 | Phase 4B 记录 |
+| `GOOS=darwin GOARCH=arm64` 交叉编译 | rc=0 | Phase 4B 记录 |
+| `DOCKER_INTEGRATION=1 go test -race -run TestIntegration ./internal/dockerx/` | 全部 ok（含真机 exec） | Phase 4B 记录（Task 5 期间 daemon 不可用，未重跑） |
 
 **剩余开放问题（不阻塞开工，实现中确认）**
-- Compose 视图（`u`/`d` 调 `docker compose`）顺延，尚未实现。
 - `golangci-lint` 未在本机安装，`make lint` 待环境具备后执行。

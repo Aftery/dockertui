@@ -143,17 +143,17 @@ func (m App) resourceCounts() string {
 func (m App) listHints() (short, full string) {
 	switch m.resource {
 	case resImages:
-		return "P:拉取 b:构建 T:tag d:删除 p:清理 /:过滤 h:主机 ?:帮助",
-			"j/k:移动 Enter:详情 P:拉取 b:构建 T:tag d:删除 p:清理 D:磁盘 /:过滤 h:切换主机 E:事件 Tab:切换资源 R:刷新 ?:帮助 q:退出"
+		return "P:拉取 b:构建 T:tag d:删除 C:Compose /:过滤 h:主机 ?:帮助",
+			"j/k:移动 Enter:详情 P:拉取 b:构建 T:tag d:删除 p:清理 C:Compose D:磁盘 /:过滤 h:切换主机 E:事件 Tab:切换资源 R:刷新 ?:帮助 q:退出"
 	case resNetworks:
-		return "n:创建 d:删除 p:清理 /:过滤 h:主机 ?:帮助",
-			"j/k:移动 Enter:详情 n:创建 d:删除 p:清理 D:磁盘 /:过滤 h:切换主机 E:事件 Tab:切换资源 R:刷新 ?:帮助 q:退出"
+		return "n:创建 d:删除 p:清理 C:Compose /:过滤 h:主机 ?:帮助",
+			"j/k:移动 Enter:详情 n:创建 d:删除 p:清理 C:Compose D:磁盘 /:过滤 h:切换主机 E:事件 Tab:切换资源 R:刷新 ?:帮助 q:退出"
 	case resVolumes:
-		return "n:创建 d:删除 p:清理 /:过滤 h:主机 ?:帮助",
-			"j/k:移动 Enter:详情 n:创建 d:删除 p:清理 D:磁盘 /:过滤 h:切换主机 E:事件 Tab:切换资源 R:刷新 ?:帮助 q:退出"
+		return "n:创建 d:删除 p:清理 C:Compose /:过滤 h:主机 ?:帮助",
+			"j/k:移动 Enter:详情 n:创建 d:删除 p:清理 C:Compose D:磁盘 /:过滤 h:切换主机 E:事件 Tab:切换资源 R:刷新 ?:帮助 q:退出"
 	default:
-		return "s:启动 S:停止 d:删除 e:终端 p:system prune Enter:详情 ?:帮助",
-			"j/k:移动 Enter:详情 s:启动 S:停止 r:重启 d:删除 l:日志 t:资源 e:终端 p:system prune /:过滤 h:切换主机 E:事件 R:刷新 Tab:切换资源 ?:帮助 q:退出"
+		return "s:启动 S:停止 d:删除 e:终端 C:Compose Enter:详情 ?:帮助",
+			"j/k:移动 Enter:详情 s:启动 S:停止 r:重启 d:删除 l:日志 t:资源 e:终端 p:system prune C:Compose /:过滤 h:切换主机 E:事件 R:刷新 Tab:切换资源 ?:帮助 q:退出"
 	}
 }
 

@@ -4,11 +4,13 @@ package model
 import (
 	"context"
 	"fmt"
+	"os"
 	"os/exec"
 	"runtime"
 	"strings"
 	"time"
 
+	"github.com/aftery/dockertui/internal/compose"
 	"github.com/aftery/dockertui/internal/config"
 	"github.com/aftery/dockertui/internal/dockerx"
 	"github.com/aftery/dockertui/internal/stream"
@@ -224,6 +226,12 @@ type App struct {
 	exec       execSession
 	execOutput execOutput
 
+	// Phase 4B: compose project overlay.
+	compose         composeView
+	composeList     composeLister
+	composeExec     composeRunFunc
+	composeStartDir func() (string, error)
+
 	// page is the pagination page per resource tab (only meaningful when the
 	// filtered list exceeds paginationLimit).
 	page [resCount]int
@@ -284,6 +292,10 @@ func newApp(cfg config.Config, host config.HostConfig, client dockerx.Client) Ap
 	app.pull.text.setWidth(app.width - 12)
 	app.detail = newDetailView(app.width, app.bodyAreaHeight())
 	app.execOutput.setSize(app.width, app.bodyAreaHeight())
+	app.composeList = compose.List
+	// composeExec stays nil in production: composeDispatch then resolves the
+	// current generation through composeRunCmd. Tests set it to stub the runner.
+	app.composeStartDir = os.Getwd
 	return app
 }
 
@@ -530,6 +542,12 @@ func (m App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case diskUsageResultMsg:
 		return m.handleDiskUsageResult(msg)
 
+	case composeListMsg:
+		return m.handleComposeList(msg)
+
+	case composeDoneMsg:
+		return m.handleComposeDone(msg)
+
 	case tea.MouseMsg:
 		return m.handleMouseMsg(msg)
 
@@ -740,6 +758,10 @@ func (m App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, nil
 	}
 
+	if m.compose.open {
+		return m.handleComposeKey(msg)
+	}
+
 	if key.Matches(msg, m.keys.SwitchHost) {
 		return m.openHostPicker()
 	}
@@ -930,6 +952,8 @@ func (m App) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.containerLifecycleKey("stop")
 	case key.Matches(msg, m.keys.Restart):
 		return m.containerLifecycleKey("restart")
+	case key.Matches(msg, m.keys.Compose):
+		return m.openComposeView()
 	}
 	return m, nil
 }
@@ -1028,6 +1052,8 @@ func (m App) View() string {
 		body = m.resDetail.View(m.width, m.bodyAreaHeight(), m.theme)
 	case m.hostPicker.open:
 		body = m.hostPickerView(m.width, m.bodyAreaHeight(), m.theme)
+	case m.compose.open:
+		body = m.compose.View(m.width, m.bodyAreaHeight(), m.theme)
 	case m.view == viewLoading:
 		body = m.theme.Hint.Padding(1, 1).Render("正在连接 Docker daemon...")
 	case m.view == viewError:
