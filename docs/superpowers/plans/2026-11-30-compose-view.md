@@ -2,6 +2,8 @@
 
 > **For agentic workers:** 按任务顺序执行；每个任务先写失败测试，再写最小实现。步骤使用 `- [ ]` 跟踪。
 
+> **合并状态：** 已合并到 `main`（2026年11月30日）。
+
 **Goal:** 增加一个由 `C` 打开的全屏 Compose 覆盖层，列出当前项目服务并支持 `u`/`d` 执行 `docker compose up -d` / `down`，失败时透出 CLI 输出。
 
 **Architecture:** 新增纯逻辑包 `internal/compose` 负责文件探测、docker 参数构造与输出解析；模型层新增 `composeView` 与 `composeRunner`（`tea.ExecCommand`，tee 输出到终端和有界尾部缓冲）；执行沿用 `tea.Exec` 挂起终端，确认复用 `confirmDialog`，输出复用 `execOutput`。
