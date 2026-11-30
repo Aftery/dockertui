@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aftery/dockertui/internal/compose"
 	"github.com/aftery/dockertui/internal/dockerx"
 	"github.com/aftery/dockertui/internal/ui"
 	tea "github.com/charmbracelet/bubbletea"
@@ -23,6 +24,7 @@ const (
 	confirmPruneImages
 	confirmPruneNetworks
 	confirmPruneVolumes
+	confirmComposeDown
 )
 
 // confirmDialog is the modal used for every destructive operation. It captures
@@ -98,6 +100,14 @@ func (c *confirmDialog) openPrune(kind resourceKind) {
 	}
 }
 
+// openComposeDown asks before tearing down the current compose project.
+func (c *confirmDialog) openComposeDown(project compose.Project) {
+	c.set(confirmComposeDown, resContainers, "", "", "",
+		"确认停止 Compose 项目",
+		fmt.Sprintf("确定要在 %s 执行 docker compose down 吗？", project.Dir),
+		"注意：该项目的容器与网络会被移除；命名卷默认保留。")
+}
+
 func (c *confirmDialog) set(action confirmAction, kind resourceKind, id, name, shortID, title, message, warning string) {
 	c.open = true
 	c.action = action
@@ -151,6 +161,8 @@ func (m App) confirmActionCmd(kind resourceKind, action confirmAction, id, name 
 		return volumeRemoveCmdHost(m.client, m.hostGen, id)
 	case confirmPruneImages, confirmPruneNetworks, confirmPruneVolumes:
 		return pruneCmdHost(m.client, m.hostGen, kind)
+	case confirmComposeDown:
+		return m.composeExec(m.composeHost(), m.compose.project, "down")
 	}
 	return nil
 }

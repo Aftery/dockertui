@@ -16,6 +16,7 @@ import (
 type execOutput struct {
 	open      bool
 	title     string
+	heading   string
 	command   string
 	stdout    string
 	stderr    string
@@ -29,6 +30,7 @@ type execOutput struct {
 func (o *execOutput) close() {
 	o.open = false
 	o.title = ""
+	o.heading = ""
 	o.command = ""
 	o.stdout = ""
 	o.stderr = ""
@@ -40,6 +42,7 @@ func (o *execOutput) close() {
 func (o *execOutput) openWith(name, command, stdout, stderr string, exitCode int, truncated bool, width, height int, theme ui.Theme) {
 	o.open = true
 	o.title = name
+	o.heading = ""
 	o.command = command
 	o.stdout = stdout
 	o.stderr = stderr
@@ -48,6 +51,13 @@ func (o *execOutput) openWith(name, command, stdout, stderr string, exitCode int
 	o.setSize(width, height)
 	o.viewport.GotoTop()
 	o.syncContent(theme)
+}
+
+// openCompose shows the captured output of a docker compose command. It shares
+// the container one-shot rendering but uses a compose-specific heading.
+func (o *execOutput) openCompose(command, stdout, stderr string, exitCode int, truncated bool, width, height int, theme ui.Theme) {
+	o.openWith(command, command, stdout, stderr, exitCode, truncated, width, height, theme)
+	o.heading = "Compose 命令输出"
 }
 
 func (o *execOutput) setSize(width, height int) {
@@ -99,6 +109,9 @@ func (o execOutput) View(theme ui.Theme) string {
 		code = theme.StatusError.Render(fmt.Sprintf("退出码 %d", o.exitCode))
 	}
 	head := theme.DetailSection.Render("容器 " + o.title + " 命令输出")
+	if o.heading != "" {
+		head = theme.DetailSection.Render(o.heading)
+	}
 	meta := theme.Hint.Render("命令: " + o.command)
 	if o.truncated {
 		meta += " " + theme.StatusError.Render("(输出已截断)")

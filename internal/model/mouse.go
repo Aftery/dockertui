@@ -51,7 +51,8 @@ func (m App) modalOpen() bool {
 		m.buildForm.open ||
 		m.createForm.open ||
 		m.execForm.open ||
-		m.execOutput.open
+		m.execOutput.open ||
+		m.compose.open
 }
 
 // mouseToRow converts a screen Y coordinate into a table row index (0-based,
