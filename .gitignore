@@ -1,0 +1,10 @@
+bin/
+dockertui
+*.out
+.DS_Store
+
+# Editor / tooling artifacts (not part of the project).
+.perch/
+.directory
+.idea/
+.vscode/
