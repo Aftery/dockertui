@@ -21,6 +21,8 @@ type KeyMap struct {
 	Stats   key.Binding
 	Exec    key.Binding
 	Follow  key.Binding
+	// Compose opens the compose project overlay.
+	Compose key.Binding
 	// NextTab/PrevTab cycle the container-detail sub-tabs.
 	NextTab key.Binding
 	PrevTab key.Binding
@@ -101,6 +103,10 @@ func DefaultKeyMap(overrides map[string]string) KeyMap {
 		Follow: key.NewBinding(
 			key.WithKeys("f"),
 			key.WithHelp("f", "跟随日志"),
+		),
+		Compose: key.NewBinding(
+			key.WithKeys("C"),
+			key.WithHelp("C", "Compose 项目"),
 		),
 		NextTab: key.NewBinding(
 			key.WithKeys("tab"),
@@ -207,6 +213,7 @@ func DefaultKeyMap(overrides map[string]string) KeyMap {
 	applyOverride(&km.Stats, overrides["stats"])
 	applyOverride(&km.Exec, overrides["exec"])
 	applyOverride(&km.Follow, overrides["follow"])
+	applyOverride(&km.Compose, overrides["compose"])
 	applyOverride(&km.NextTab, overrides["next_tab"])
 	applyOverride(&km.PrevTab, overrides["prev_tab"])
 	if v := overrides["next_resource"]; strings.TrimSpace(v) != "" {
