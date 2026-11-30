@@ -410,9 +410,10 @@ keybindings: {}      # 键位覆盖
    - 确保 `-race` 下无 goroutine 泄漏：stdin 用 `cancelreader` 可中断、`SIGWINCH` watcher 有显式停止信号、输出 copier 在关闭连接后有限等待（2s grace）；测试覆盖「连续 50 次进出不累积」。
    - 分离键可配置（`exec_detach_keys`，默认 `ctrl+],esc`）：`Ctrl+]` 任意位置有效；`Esc` **仅当整块输入只有一个字节**时才算分离键，因此方向键/Alt+键等转义序列仍会原样送入容器。
 
-5. **Compose 视图（可选子项，若时间不足可再次顺延）**
-   - 解析 `compose.yaml`/`docker-compose.yml` 的 services 列表；`u` / `d` 触发 up/down。
-   - 依赖 `docker compose` CLI（SDK 无 Compose API），需以 `tea.ExecProcess` 挂起执行并捕获输出。
+5. **Compose 视图（已实现）**
+   - 在启动目录按 `compose.yaml` → `compose.yml` → `docker-compose.yaml` → `docker-compose.yml` 顺序探测，可选 `compose_file` 覆盖；服务列表来自 `docker compose config --services` 与 `ps --all --format json`。
+   - 列表页按 `C` 打开全屏覆盖层，`Esc`/`q` 关闭；`u` 无确认执行 `up -d`，`d` 经确认执行 `down`（命名卷默认保留），`r` 刷新。
+   - 依赖 `docker compose` CLI（SDK 无 Compose API）。⚠️ **事实校正**：采用 `tea.Exec` + 自定义 `ExecCommand`（`internal/model/compose_runner.go`），而非 `tea.ExecProcess`——后者只接受 `*exec.Cmd`，无法在把输出交给终端的同时捕获尾部。docker 全局参数（`--host`/TLS）透传给 compose，命令作用于当前选中的 host。
 
 **验收标准（4B）**
 - [x] 在运行中的容器内获得可交互 shell，输入输出正确、无回显错乱。（runner 在 `tea.Exec` 释放终端后自行 `MakeRaw`/`Restore`，这是修复回显错乱的关键）
@@ -421,7 +422,7 @@ keybindings: {}      # 键位覆盖
 - [x] `Ctrl+C`、`Esc`、容器被删除、网络中断四种退出路径均能恢复 TUI 且无花屏。（分离键/信号 → detach；流错误 → 带错误返回并刷新；`tea.Exec` 返回后 BT 自行 `RestoreTerminal` + repaint）
 - [x] 会话退出码正确显示。（`ExecSession.ExitCode` → toast；非零退出码用错误色）
 - [x] `-race` 下无 goroutine 泄漏；反复进出 50 次不累积。（`TestPhase4BRunnerNoGoroutineLeakOnRepeat`）
-- [ ] Compose（若实现）可 up/down 并透出 CLI 错误。（**本轮未实现**，按计划允许顺延）
+- [x] Compose 可 up/down 并透出 CLI 错误。（`internal/compose` + `internal/model/compose*`；up/down 经 `tea.Exec` 执行，失败弹出只读「Compose 命令输出」覆盖层，单测覆盖）
 
 **风险与缓解**
 | 风险 | 缓解 |
@@ -501,7 +502,6 @@ keybindings: {}      # 键位覆盖
   - `Esc` 作为分离键有选择性：仅当整块输入恰为 1 字节时生效，转义序列原样透传；`exec_detach_keys` 可改为 `ctrl+]`。
 
 **剩余开放问题**
-- Compose 视图（`u`/`d` 调 `docker compose`）本轮未实现，按计划允许再次顺延。
 - `golangci-lint` 未在本机安装，`make lint` 待环境具备后执行；`gofmt`/`go vet`/`go test -race`/`CGO_ENABLED=0 build` 已通过。
 
 **Phase 4B 真机验证结果（已在本机 Docker daemon 上跑通）**
@@ -560,7 +560,35 @@ PASS
 | `README.md` | Features、键位表、配置示例、新增「Container exec」章节 |
 | `DOCKTUI_PLAN.md` | 第 12 节 4B 四条事实校正、验收勾选、风险表、边界情况、第 18 节本节 |
 
-**验证矩阵（本机全部通过）**
+**Compose 视图（Task 5 追加）**
+
+新增文件：
+
+| 文件 | 职责 |
+|---|---|
+| `internal/compose/compose.go` | 项目探测（四个候选名 + `compose_file`）、host 全局参数、`config --services` / `ps` / `up` / `down` 参数、服务与 ps 输出解析 |
+| `internal/model/compose.go` | 全屏覆盖层状态、按键独占、异步加载（generation 丢弃过期结果）、up/down 分派与完成处理 |
+| `internal/model/compose_runner.go` | `tea.ExecCommand` runner：终端与尾缓冲 tee、退出码、每流 256 KiB 截断 |
+| `internal/compose/compose_test.go` | 探测顺序、相对 override、host 参数、服务/ps 解析、多容器状态合并、List 失败语义 |
+| `internal/model/compose_test.go` | 打开/加载、按键独占、`u` 无确认、`d` 确认、失败输出覆盖层、过期结果、鼠标不穿透、渲染 |
+| `internal/model/compose_runner_test.go` | runner 输出 tee、退出码、尾缓冲截断 |
+| `internal/ui/keys_phase5_test.go` | `C` 绑定与既有键位无冲突、支持 `compose` 覆盖 |
+| `internal/config/config_test.go` | `compose_file` 加载（既有测试文件补充用例） |
+
+修改文件：
+
+| 文件 | 变更 |
+|---|---|
+| `internal/model/app.go` | 新增 compose 字段与默认实现；`composeListMsg`/`composeDoneMsg` 分派；列表页 `C` 入口；覆盖层渲染与按键优先 |
+| `internal/model/confirm.go` | 新增 `confirmComposeDown` 与 `openComposeDown`（down 确认，提示命名卷保留） |
+| `internal/model/exec_output.go` | 新增 `heading` 字段与 `openCompose`（标题「Compose 命令输出」，容器 exec 行为不变） |
+| `internal/model/mouse.go` | `modalOpen()` 纳入 `compose.open`（鼠标不穿透） |
+| `internal/model/list_view.go` | 四个资源列表的状态栏 hint 加入 `C:Compose`（详情页不变） |
+| `internal/model/help.go` | 帮助页新增 Compose 条目 |
+| `internal/config/config.go` | `Config` 新增 `ComposeFile`（yaml `compose_file`） |
+| `internal/ui/keys.go` | `KeyMap` 新增 `Compose`，默认 `C`，支持 `compose` 覆盖键 |
+
+**验证矩阵（2026年11月30日 Task 5 在本机重新验证）**
 
 | 命令 | 结果 |
 |---|---|
@@ -568,11 +596,12 @@ PASS
 | `go vet ./...` | 通过 |
 | `go test ./...` | 全部 ok |
 | `go test -race ./...` | 全部 ok |
+| `CGO_ENABLED=0 go build ./...` | rc=0 |
+| `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null .` | rc=0 |
 | `make build`（`CGO_ENABLED=0`） | 产出 `bin/dockertui` |
 | `GOOS=windows GOARCH=amd64` 交叉编译 | rc=0 |
 | `GOOS=darwin GOARCH=arm64` 交叉编译 | rc=0 |
 | `DOCKER_INTEGRATION=1 go test -race -run TestIntegration ./internal/dockerx/` | 全部 ok（含真机 exec） |
 
 **剩余开放问题（不阻塞开工，实现中确认）**
-- Compose 视图（`u`/`d` 调 `docker compose`）顺延，尚未实现。
 - `golangci-lint` 未在本机安装，`make lint` 待环境具备后执行。

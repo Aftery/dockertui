@@ -13,6 +13,7 @@ A cross-platform Terminal UI for managing Docker containers, images, networks, a
 - Image, network, and volume lists with removal and prune
 - Image pull with streamed progress and in-stream error reporting
 - Multi-host profiles with lazy clients and safe switching
+- Compose view: inspect a project's services and states, then `u` up / `d` down
 - Docker event notifications with resource-list refresh
 - Search filters, confirmation dialogs, help, and configurable keybindings
 
@@ -53,6 +54,10 @@ refresh_interval: 2s
 auto_start_docker: false
 exec_detach_keys: "ctrl+],esc"
 
+# Optional Compose file for the `C` view. Empty auto-detects one in the startup
+# directory; a relative path also resolves against that directory.
+compose_file: ""
+
 hosts:
   # Empty URL: detect DOCKER_HOST, then common local socket/npipe locations.
   - name: local
@@ -90,6 +95,7 @@ Host switching is available in the TUI with `h`. Clients are created lazily; swi
 | `s`, `S`/`x`, `r`, `d` | Start, stop, restart, remove container |
 | `l`, `t` | Container logs/stats |
 | `e` | Container exec: empty line = interactive shell (probing `/bin/bash`, `/bin/sh`, ...); one word = TTY program; several words = one-shot command shown in the TUI |
+| `C` | Compose overlay: list services, `u` up, `d` down |
 | `P` | Pull image (Images tab) |
 | `p` | Prune current resource; on the Containers tab opens the system-prune checklist (Volumes default off) |
 | `n` | Create a network or volume (Networks/Volumes tab) |
@@ -140,6 +146,24 @@ keybindings:
 ```
 
 Comma-separated keys are supported, for example `switch_host: "h,ctrl+h"`.
+
+## Compose view
+
+Press `C` on any list tab to open a full-screen overlay for the Compose project in the directory where dockertui was started.
+
+**Project detection.** Without configuration, dockertui probes the startup directory for `compose.yaml`, `compose.yml`, `docker-compose.yaml`, then `docker-compose.yml`; the first regular file wins. Set the optional `compose_file` config key to point elsewhere; a relative path resolves against the startup directory. If no file is found, the overlay lists the four candidate names and suggests setting `compose_file`.
+
+**Service list.** Services come from `docker compose config --services`, merged with container state, image, and published ports from `docker compose ps --all --format json`. A service with no container yet is shown as `未启动` (not started). Move with `j`/`k`, `g`/`G`, and `PgUp`/`PgDn`; `r` reloads the list.
+
+**Actions.**
+
+- `u` runs `docker compose up -d` immediately, with no confirmation.
+- `d` asks for confirmation, then runs `docker compose down`. The confirmation notes that the project's containers and networks are removed while named volumes are kept by default.
+- `Esc` or `q` closes the overlay.
+
+Both actions run through `tea.Exec`: the TUI is suspended and the terminal is handed to the Compose CLI, so its progress is visible live. The last 256 KiB of each output stream is also kept. On failure dockertui restores the TUI, shows an error toast, and opens a read-only overlay titled `Compose 命令输出` with stdout, stderr, and the exit code; on success it toasts and refreshes the service list.
+
+**Host targeting.** Compose commands target the currently selected Docker host. When that host has a URL, dockertui passes `--host` (plus `--tlsverify` and the certificate flags when TLS is enabled) to the `docker compose` CLI, so the command cannot reach a different daemon by accident. An empty URL leaves the Docker CLI's default endpoint resolution unchanged.
 
 ## Docker events
 
