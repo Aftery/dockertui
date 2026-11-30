@@ -426,7 +426,7 @@ keybindings: {}      # 键位覆盖
 - [x] `Ctrl+C`、`Esc`、容器被删除、网络中断四种退出路径均能恢复 TUI 且无花屏。（分离键/信号 → detach；流错误 → 带错误返回并刷新；`tea.Exec` 返回后 BT 自行 `RestoreTerminal` + repaint）
 - [x] 会话退出码正确显示。（`ExecSession.ExitCode` → toast；非零退出码用错误色）
 - [x] `-race` 下无 goroutine 泄漏；反复进出 50 次不累积。（`TestPhase4BRunnerNoGoroutineLeakOnRepeat`）
-- [x] Compose 可 up/down 并透出 CLI 错误。（`internal/compose` + `internal/model/compose*`；up/down 经 `tea.Exec` 执行，失败弹出只读「Compose 命令输出」覆盖层，单测覆盖）
+- [x] Compose 可 up/down 并透出 CLI 错误。（`internal/compose` + `internal/model/compose*`；up/down 经 `tea.Exec` 执行，失败弹出只读「Compose 命令输出」覆盖层。**真机已验证**：Docker 20.10.21 + Compose v2.13.0 上 `C` → `u` → `d` 全流程通过；冒烟发现并修复 up/down 缺少 `docker` 可执行名的集成缺陷，见 commit `0f1dbb7` 及回归测试）
 
 **风险与缓解**
 | 风险 | 缓解 |

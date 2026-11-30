@@ -267,11 +267,11 @@ GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null .
 
 Expected: 全部通过 / 无输出。
 
-- [ ] **Step 3: 手动冒烟（有 daemon 时）**
+- [x] **Step 3: 手动冒烟（有 daemon 时）**
 
 在含 `compose.yaml` 的目录启动，按 `C` 查看服务，`u` 启动，`d` 确认 down；无 daemon 时至少验证「未找到 compose 文件」与「CLI 连接失败」提示不 panic。
 
-> 未执行：实现期间本机 Docker daemon 不可用（compose CLI v2.13.0 存在），无法做真机 up/down 冒烟。自动化覆盖了检测失败、CLI 缺失、up/down 分派与失败输出路径。
+> 已执行（2026年11月30日，Docker 20.10.21 + Compose v2.13.0）：PTY 驱动 dockertui，`C` 显示两个服务为「未启动」，`u` 后显示 `running` 并出现「compose up 完成」，`d` 弹出确认框，`y` 后出现「compose down 完成」，容器与网络均已移除。冒烟发现并修复了 up/down 缺少 `docker` 可执行名的集成缺陷（commit `0f1dbb7`），并补了回归测试。
 
 ## Self-Review
 
