@@ -130,13 +130,14 @@ exec_detach_keys: "ctrl+]"
 Supported names: `ctrl+]`, `ctrl+^`, `ctrl+\`, `esc`.
 
 
-Custom keys are configured with the existing `keybindings` map. Phase 3 adds host/event keys, and Phase 4A adds create/build/tag/disk-usage/pagination:
+Custom keys are configured with the existing `keybindings` map. Phase 3 adds host/event keys, Phase 4A adds create/build/tag/disk-usage/pagination, and Phase 4B adds exec/compose:
 
 ```yaml
 keybindings:
   switch_host: "ctrl+h"
   events_toggle: "ctrl+e"
   exec: "e"
+  compose: "C"
   create: "n"
   build: "b"
   tag: "T"

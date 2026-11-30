@@ -55,6 +55,9 @@ dockertui/
     ├── config/                # 配置结构体、加载/校验/默认值
     │   ├── config.go
     │   └── config_test.go
+    ├── compose/               # Compose 项目探测、CLI 参数与输出解析（Phase 4B）
+    │   ├── compose.go
+    │   └── compose_test.go
     ├── dockerx/               # Docker 客户端封装（接口 + DTO + 实现，可 mock）
     │   ├── client.go          # Dockerx 接口定义 + 工厂 + 领域 DTO
     │   ├── containers.go      # List/Start/Stop/Restart/Remove/Logs/Stats/Inspect
@@ -172,6 +175,7 @@ type Client interface {
 | `b` / `T` | 构建镜像 / 给镜像打 tag（Phase 4A） |
 | `D` | 按需拉取 `/system/df` 真实用量（Phase 4A） |
 | `e` | 进入容器 exec（Phase 4B）：空行=交互 shell，单词=TTY 程序，多词=一次性命令 |
+| `C` | 打开 Compose 视图（Phase 4B）：`u` up / `d` down / `r` 刷新 |
 | `l` | 查看日志 |
 | `t` | 查看资源 |
 | `h` | 切换 Docker host |
@@ -573,7 +577,6 @@ PASS
 | `internal/model/compose_test.go` | 打开/加载、按键独占、`u` 无确认、`d` 确认、失败输出覆盖层、过期结果、鼠标不穿透、渲染 |
 | `internal/model/compose_runner_test.go` | runner 输出 tee、退出码、尾缓冲截断 |
 | `internal/ui/keys_phase5_test.go` | `C` 绑定与既有键位无冲突、支持 `compose` 覆盖 |
-| `internal/config/config_test.go` | `compose_file` 加载（既有测试文件补充用例） |
 
 修改文件：
 
@@ -586,22 +589,23 @@ PASS
 | `internal/model/list_view.go` | 四个资源列表的状态栏 hint 加入 `C:Compose`（详情页不变） |
 | `internal/model/help.go` | 帮助页新增 Compose 条目 |
 | `internal/config/config.go` | `Config` 新增 `ComposeFile`（yaml `compose_file`） |
+| `internal/config/config_test.go` | 既有测试文件补充 `compose_file` 加载用例 |
 | `internal/ui/keys.go` | `KeyMap` 新增 `Compose`，默认 `C`，支持 `compose` 覆盖键 |
 
-**验证矩阵（2026年11月30日 Task 5 在本机重新验证）**
+**验证矩阵（`gofmt` 至 Linux 交叉编译六行为 Task 5 本次重新运行；其余行沿用 Phase 4B 当时的记录，Task 5 未重跑）**
 
-| 命令 | 结果 |
-|---|---|
-| `gofmt -l .` | 无输出 |
-| `go vet ./...` | 通过 |
-| `go test ./...` | 全部 ok |
-| `go test -race ./...` | 全部 ok |
-| `CGO_ENABLED=0 go build ./...` | rc=0 |
-| `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null .` | rc=0 |
-| `make build`（`CGO_ENABLED=0`） | 产出 `bin/dockertui` |
-| `GOOS=windows GOARCH=amd64` 交叉编译 | rc=0 |
-| `GOOS=darwin GOARCH=arm64` 交叉编译 | rc=0 |
-| `DOCKER_INTEGRATION=1 go test -race -run TestIntegration ./internal/dockerx/` | 全部 ok（含真机 exec） |
+| 命令 | 结果 | 来源 |
+|---|---|---|
+| `gofmt -l .` | 无输出 | Task 5 本次 |
+| `go vet ./...` | 通过 | Task 5 本次 |
+| `go test ./...` | 全部 ok | Task 5 本次 |
+| `go test -race ./...` | 全部 ok | Task 5 本次 |
+| `CGO_ENABLED=0 go build ./...` | rc=0 | Task 5 本次 |
+| `GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /dev/null .` | rc=0 | Task 5 本次 |
+| `make build`（`CGO_ENABLED=0`） | 产出 `bin/dockertui` | Phase 4B 记录 |
+| `GOOS=windows GOARCH=amd64` 交叉编译 | rc=0 | Phase 4B 记录 |
+| `GOOS=darwin GOARCH=arm64` 交叉编译 | rc=0 | Phase 4B 记录 |
+| `DOCKER_INTEGRATION=1 go test -race -run TestIntegration ./internal/dockerx/` | 全部 ok（含真机 exec） | Phase 4B 记录（Task 5 期间 daemon 不可用，未重跑） |
 
 **剩余开放问题（不阻塞开工，实现中确认）**
 - `golangci-lint` 未在本机安装，`make lint` 待环境具备后执行。
