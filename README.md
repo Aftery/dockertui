@@ -11,7 +11,7 @@ A cross-platform Terminal UI for managing Docker containers, images, networks, a
 - Non-TTY/TTY logs with `stdcopy` demultiplexing, follow mode, and bounded buffering
 - Live CPU, memory, network, block I/O, and PID statistics
 - Image, network, and volume lists with removal and prune
-- Run a container from an image (`r` on the Images tab): asks for a name only, then creates and starts it detached
+- Run a container from an image (`r` on the Images tab): a form for name, ports, environment, mounts, restart policy, network, and entrypoint; creates and starts it detached
 - Image pull with streamed progress and in-stream error reporting
 - Multi-host profiles with lazy clients and safe switching
 - Compose view: inspect a project's services and states, then `u` up / `d` down
@@ -103,7 +103,7 @@ Host switching is available in the TUI with `h`. Clients are created lazily; swi
 | `b` | Build an image (Images tab) |
 | `T` | Tag the selected image (Images tab) |
 | `D` | Fetch disk usage and backfill real sizes |
-| `r` | Run a container from the selected image (Images tab): asks for a name only (empty = daemon-generated), then creates and starts it detached. On the Containers tab `r` still restarts. |
+| `r` | Context-dependent: restarts the selected container (Containers tab), opens the run form for the selected image (Images tab; name, ports, env, mounts, restart, network, entrypoint, then creates and starts it detached), and retries the connection probe on the daemon error page. |
 | `PgUp` / `PgDn` | Page through long lists |
 | `R` / `Ctrl+R` | Refresh current list |
 | `?` | Help |
@@ -111,6 +111,22 @@ Host switching is available in the TUI with `h`. Clients are created lazily; swi
 | `Ctrl+C` | Force quit |
 
 Mouse is supported in the list views: click a row to select it, click a tab to switch, and scroll to move the cursor. Mouse events are ignored while any modal, form, or prompt is open.
+
+## Run container
+
+`r` on the Images tab opens a centered form and creates the container with `docker run -d` semantics (create, then start):
+
+| Field | Syntax | Default |
+|---|---|---|
+| Name | any container name | empty = daemon-generated |
+| Ports | `[host:]container[/tcp\|udp\|sctp]`, comma-separated | empty |
+| Environment | `KEY=VALUE`, comma-separated | empty |
+| Mounts | `source:target[:ro\|rw]`, comma-separated | empty |
+| restart | `no`, `always`, `unless-stopped`, `on-failure[:N]` | `no` |
+| Network | network name | daemon default |
+| entrypoint | space-separated executable and args | image default |
+
+`Tab` / `Shift+Tab` cycle fields, `Enter` submits, `Esc` cancels. Invalid fields are reported inline and focus jumps to the field that needs fixing; the daemon's own errors (missing network, port already allocated, bad mount) keep the form open so parameters can be corrected and resubmitted. On success the container list opens with the new container highlighted; if create succeeds but start fails, the container is highlighted with an explicit "created but not started" toast.
 
 ## Container exec
 

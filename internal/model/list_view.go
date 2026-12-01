@@ -39,9 +39,6 @@ func (m App) renderListStatusLine() string {
 	if m.createForm.open {
 		return m.renderCreateFormLine()
 	}
-	if m.runForm.open {
-		return m.renderRunFormLine()
-	}
 	if m.resource == resImages {
 		if m.buildForm.open {
 			return m.renderBuildFormLine()

@@ -646,11 +646,38 @@ PASS
 - **空名语义**：留空即传空串，由 daemon 生成名字。
 - **dangling 镜像**：无 `RepoTags` 时用 `ShortID` 运行，并 toast 说明。
 
-**范围外（后续里程碑）**：端口映射、环境变量、挂载、restart 策略、网络选择、entrypoint 覆盖。
+**范围外（已由 F1 于 2026-12-01 覆盖）**：端口映射、环境变量、挂载、restart 策略、网络选择、entrypoint 覆盖。
+
+### F1 完整参数表单（2026-12-01）
+
+> 设计：`docs/superpowers/specs/2026-12-01-run-container-form-design.md`
+> 计划：`docs/superpowers/plans/2026-12-01-run-container-form.md`
+
+**新增文件**
+
+| 文件 | 职责 |
+|---|---|
+| `internal/model/run_form_parse.go` | 端口/环境变量/挂载/restart/entrypoint 的纯解析与校验 |
+| `internal/model/run_form_parse_test.go` | 表驱动解析用例（含 Windows 盘符、长串） |
+
+**修改文件**
+
+| 文件 | 变更 |
+|---|---|
+| `internal/dockerx/client.go` | `ContainerCreateOptions` 扩展 Env/Ports/Mounts/RestartPolicy/Network/Entrypoint；新增 `PortMapping`、`MountSpec` |
+| `internal/dockerx/containers.go` | 映射到 `container.Config` / `HostConfig`（ExposedPorts+PortBindings、Binds、RestartPolicy、NetworkMode） |
+| `internal/dockerx/containers_create_test.go` | httptest 断言完整请求体与默认 restart 策略 |
+| `internal/model/run_form.go` | 7 字段状态、Tab/Shift+Tab 焦点、逐字段校验与聚焦、居中弹层 `View` |
+| `internal/model/resource_items.go` | `textInputState.setCharLimit` |
+| `internal/model/app.go` | `View()` 弹层分支；`listExtraLines` 不再计入 runForm |
+| `internal/model/list_view.go` | 移除 runForm 内联状态行 |
+| `internal/model/app_test.go` | `containerCreateCall` 记录完整 opts |
+| `internal/model/run_form_test.go` | 焦点循环、校验阻断、完整 opts 提交、长输入、弹层渲染/不挤压表格 |
+| `README.md` | Features、键位表、新增 Run container 章节 |
 
 **剩余开放问题（不阻塞开工，实现中确认）**
 - ~~`golangci-lint` 未在本机安装~~ → **已解决（2026-12-01）**，见第 16 节验收项。
-- **高亮顺序脆弱点（待加固）**：`applyContainerHighlight` 先清空 `highlightContainerID` 再判断当前 tab，若 `containersMsg` 在切 tab 之前到达，高亮会被静默丢弃。当前 `handleRunResult` 的顺序（先 `switchResource` 后设高亮）不会触发，但这是隐式顺序依赖，见第 20 节 R1。
+- ~~**高亮顺序脆弱点**~~ → **已修复（2026-12-01）**：`applyContainerHighlight` 不再在非容器 tab 上清空 `highlightContainerID`，而是保持挂起，等容器 tab 激活后的下一次列表到达时再消费；见第 20 节 R1 与 `TestRunFormHighlightSurvivesEarlyContainersMsg`。
 
 ## 20. 剩余待办与待修复清单
 
@@ -659,26 +686,27 @@ PASS
 
 ### 20.1 需要修复（有已知缺陷或脆弱点）
 
-- [ ] **R1 高亮顺序脆弱点**（Phase 5 引入）
-  `internal/model/app.go` 的 `applyContainerHighlight` 先清空 `highlightContainerID`、再判断 `m.resource != resContainers` 提前返回。若 `containersMsg` 在切 tab 之前到达，高亮被静默丢弃且无任何提示。
-  - 当前不触发：`handleRunResult` 先 `switchResource(resContainers)` 再设 `highlightContainerID`。
-  - 风险：将来有人调整 `handleRunResult` 的语句顺序，功能会静默失效（无测试能捕获，因为现有测试是按当前顺序构造的）。
-  - 建议修法（二选一）：① 把清空挪到 tab 判断之后；② 保留现行为但在 `handleRunResult` 加注释钉死「必须先 switchResource 再设高亮」，并补一条断言顺序的测试。
-  - 验收：新增测试覆盖「`containersMsg` 先于切 tab 到达」的场景，行为明确（保留或丢弃都要有断言）。
+- [x] **R1 高亮顺序脆弱点**（Phase 5 引入）→ **已修复（2026-12-01）**
+  `internal/model/app.go` 的 `applyContainerHighlight` 原先先清空 `highlightContainerID`、再判断 `m.resource != resContainers` 提前返回，若 `containersMsg` 在切 tab 之前到达，高亮被静默丢弃。
+  - 修法：采用方案 ①——先判断 tab，非容器 tab 时**保留**待处理高亮；仅在容器 tab 上真正消费（找到即定位 cursor，未找到则丢弃）。
+  - 测试：`TestRunFormHighlightSurvivesEarlyContainersMsg` 覆盖「容器列表先于切 tab 到达 → 高亮挂起 → 切回容器 tab 后下一次列表生效并清空」。
+  - 同时更新 `applyContainerHighlight` 注释，说明挂起语义。
 
-- [ ] **R2 `r` 键三重语义的文档一致性**
-  `r` 现在同时是：容器 tab 的 Restart、Images tab 的 Run、错误页的 Retry。三者靠 view/resource 判定分流，逻辑正确但语义密集。
-  - 现状：`keys_run_test.go` 已在注释里说明，README 键位表已注明。
-  - 待办：确认 `?` 帮助页对这三种语义都有清晰说明（当前只加了 run 条目）。
-  - 验收：帮助页 `r` 相关条目覆盖三种场景。
+- [x] **R2 `r` 键三重语义的文档一致性** → **已修复（2026-12-01）**
+  `r` 同时是：容器 tab 的 Restart、Images tab 的 Run、错误页的 Retry。
+  - 修法：帮助页新增「上下文相关按键（同键不同义）」分区，分别列出三种场景；原有 Restart/Run 条目简化为单一语境描述。
+  - 测试：`TestHelpDocumentsContextDependentRKey` 断言三种场景文案均出现在帮助页。
+  - README 键位表补充「错误页 `r` 重试连接」说明。
 
 ### 20.2 未做的功能（按优先级）
 
-- [ ] **F1 运行容器：完整参数表单**（Phase 5 后续里程碑）
-  当前最小版只问容器名。缺：端口映射（`-p`）、环境变量（`-e`）、挂载（`-v`）、restart 策略、网络选择、entrypoint 覆盖。
-  - 建议拆成独立里程碑，先做端口 + 环境变量（覆盖大多数场景），挂载和网络次之。
-  - 需要新表单视图（多字段 + 焦点路由），可复用 `createForm` 的焦点模式但要扩展。
-  - 验收：能通过 TUI 跑起一个带端口映射和环境变量的容器。
+- [x] **F1 运行容器：完整参数表单**（Phase 5 后续里程碑）→ **已完成（2026-12-01）**
+  从最小版（只问容器名）扩展为居中弹层表单，覆盖端口映射、环境变量、挂载、restart 策略、网络选择、entrypoint 覆盖。
+  - 设计 `docs/superpowers/specs/2026-12-01-run-container-form-design.md`，计划 `docs/superpowers/plans/2026-12-01-run-container-form.md`。
+  - `Tab/Shift+Tab` 切字段；提交前解析校验，错误回显并聚焦字段；daemon 错误保留表单可重试。
+  - 输入长度：端口/环境变量/挂载/entrypoint 放宽到 2048 字符，避免 256 截断。
+  - 测试：`TestParsePorts`/`TestParseMounts`/`TestParseEnv`/`TestParseRestart`/`TestParseEntrypoint`、`TestContainerCreateMapsFullOptions`、`TestRunFormTabCyclesFocus`、`TestRunFormInvalidPortBlocksSubmit`、`TestRunFormSubmitsFullOptions`、`TestRunFormAcceptsLongEnvList`、`TestRunFormRendersAsModalOverlay`、`TestRunFormDoesNotShrinkTable`。
+  - 真机冒烟（2026-12-01）：本机 daemon 29.10.1，用 `redis:latest` 创建带 `16379:6379` 与 `SMOKE=1` 的容器并启动，inspect 确认端口/环境变量后强制删除；临时用例未提交。
 
 - [ ] **F2 发布渠道**（明确标注「后续再配置」）
   - `.goreleaser.yaml` 尚不存在（已确认：仓库根目录无该文件）。

@@ -160,6 +160,7 @@ type volumeCreateCall struct {
 type containerCreateCall struct {
 	Name     string
 	ImageRef string
+	Options  dockerx.ContainerCreateOptions
 }
 
 type tagCall struct {
@@ -373,7 +374,7 @@ func (f *fakeClient) VolumeCreate(_ context.Context, name, driver string, labels
 func (f *fakeClient) ContainerCreate(_ context.Context, opts dockerx.ContainerCreateOptions) (dockerx.ContainerSummary, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.createdContainers = append(f.createdContainers, containerCreateCall{Name: opts.Name, ImageRef: opts.ImageRef})
+	f.createdContainers = append(f.createdContainers, containerCreateCall{Name: opts.Name, ImageRef: opts.ImageRef, Options: opts})
 	if f.containerCreateErr != nil {
 		return dockerx.ContainerSummary{}, f.containerCreateErr
 	}

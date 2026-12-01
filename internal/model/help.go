@@ -57,7 +57,7 @@ func (h helpOverlay) View(width, height int, keys ui.KeyMap, theme ui.Theme) str
 				{keys.Inspect.Help().Key, "进入容器详情 / 资源详情"},
 				{keys.Start.Help().Key, "启动容器（错误页为启动 dockerd）"},
 				{keys.Stop.Help().Key, "停止容器"},
-				{keys.Restart.Help().Key, "重启容器（错误页为重试探测）"},
+				{keys.Restart.Help().Key, "重启选中容器"},
 				{keys.Remove.Help().Key, "删除选中项（弹出确认框）"},
 				{keys.Logs.Help().Key, "查看实时日志（仅容器）"},
 				{keys.Stats.Help().Key, "查看实时资源（仅容器）"},
@@ -77,6 +77,14 @@ func (h helpOverlay) View(width, height int, keys ui.KeyMap, theme ui.Theme) str
 				{keys.Tag.Help().Key, "给选中镜像打标签（仅 Images）"},
 				{keys.DiskUsage.Help().Key, "拉取 /system/df 真实用量并回填大小"},
 				{keys.Filter.Help().Key, "过滤当前列表（Esc 清除，Enter 保留）"},
+			},
+		},
+		{
+			title: "上下文相关按键（同键不同义）",
+			items: []item{
+				{keys.Restart.Help().Key, "容器列表：重启选中容器"},
+				{keys.Run.Help().Key, "镜像列表：运行选中镜像"},
+				{keys.Retry.Help().Key, "错误页：重试连接探测"},
 			},
 		},
 		{

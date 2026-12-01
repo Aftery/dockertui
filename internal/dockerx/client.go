@@ -37,8 +37,29 @@ type ContainerSummary struct {
 
 // ContainerCreateOptions configures creating a container from an image.
 type ContainerCreateOptions struct {
-	Name     string // empty = daemon-generated
-	ImageRef string
+	Name          string // empty = daemon-generated
+	ImageRef      string
+	Env           []string // "KEY=VALUE"
+	Ports         []PortMapping
+	Mounts        []MountSpec
+	RestartPolicy string // empty = "no"; accepts "on-failure:N"
+	Network       string // empty = daemon default
+	Entrypoint    []string
+}
+
+// PortMapping is one published port. An empty HostPort asks the daemon for a
+// random host port; an empty Protocol defaults to tcp.
+type PortMapping struct {
+	HostPort      string
+	ContainerPort string
+	Protocol      string
+}
+
+// MountSpec is one bind mount or named volume. ReadOnly appends ":ro".
+type MountSpec struct {
+	Source   string
+	Target   string
+	ReadOnly bool
 }
 
 // LogStreamKind identifies the output stream a log line originated from.

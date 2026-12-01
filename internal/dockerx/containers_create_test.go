@@ -210,3 +210,117 @@ func TestContainerCreateDaemonErrorWrapped(t *testing.T) {
 	assert.Contains(t, err.Error(), srv.URL)
 	assert.Contains(t, err.Error(), "No such image", "the daemon message must survive the wrap")
 }
+
+type capturedCreateRequest struct {
+	method string
+	path   string
+	name   string
+	body   map[string]any
+}
+
+func newCreateCaptureServer(t *testing.T, got *capturedCreateRequest) *httptest.Server {
+	t.Helper()
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/_ping"):
+			w.Header().Set("API-Version", "1.47")
+			_, _ = w.Write([]byte("OK"))
+		case strings.HasSuffix(r.URL.Path, "/containers/create"):
+			got.method = r.Method
+			got.path = r.URL.Path
+			got.name = r.URL.Query().Get("name")
+			_ = json.NewDecoder(r.Body).Decode(&got.body)
+			_, _ = w.Write([]byte(createResponseBody()))
+		case strings.HasSuffix(r.URL.Path, "/json"):
+			_ = json.NewEncoder(w).Encode(container.InspectResponse{
+				ContainerJSONBase: &container.ContainerJSONBase{
+					ID:   createdContainerID,
+					Name: "/web",
+				},
+			})
+		case strings.HasSuffix(r.URL.Path, "/start"):
+			w.WriteHeader(http.StatusNoContent)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+}
+
+func firstHostPort(t *testing.T, portBindings map[string]any, key string) string {
+	t.Helper()
+	list, ok := portBindings[key].([]any)
+	require.True(t, ok, "missing port binding for %s", key)
+	require.NotEmpty(t, list)
+	binding := list[0].(map[string]any)
+	return binding["HostPort"].(string)
+}
+
+func TestContainerCreateMapsFullOptions(t *testing.T) {
+	var got capturedCreateRequest
+	srv := newCreateCaptureServer(t, &got)
+	defer srv.Close()
+
+	cli := newTestClient(t, srv)
+	_, err := cli.ContainerCreate(context.Background(), ContainerCreateOptions{
+		Name:     "web",
+		ImageRef: "nginx:1.27",
+		Env:      []string{"APP_ENV=prod", "EMPTY="},
+		Entrypoint: []string{
+			"/bin/sh", "-c",
+		},
+		Ports: []PortMapping{
+			{HostPort: "8080", ContainerPort: "80", Protocol: "tcp"},
+			{HostPort: "", ContainerPort: "53", Protocol: "udp"},
+			{HostPort: "3868", ContainerPort: "3868", Protocol: "sctp"},
+		},
+		Mounts: []MountSpec{
+			{Source: "/data", Target: "/data", ReadOnly: true},
+			{Source: "appvol", Target: "/var/lib/app"},
+		},
+		RestartPolicy: "on-failure:3",
+		Network:       "appnet",
+	})
+	require.NoError(t, err)
+
+	assert.Equal(t, http.MethodPost, got.method)
+	assert.Equal(t, "web", got.name)
+	assert.Equal(t, []any{"APP_ENV=prod", "EMPTY="}, got.body["Env"])
+	assert.Equal(t, []any{"/bin/sh", "-c"}, got.body["Entrypoint"])
+
+	exposed, ok := got.body["ExposedPorts"].(map[string]any)
+	require.True(t, ok, "ExposedPorts must be present")
+	assert.Contains(t, exposed, "80/tcp")
+	assert.Contains(t, exposed, "53/udp")
+	assert.Contains(t, exposed, "3868/sctp")
+
+	hc, ok := got.body["HostConfig"].(map[string]any)
+	require.True(t, ok, "HostConfig must be present")
+	pb, ok := hc["PortBindings"].(map[string]any)
+	require.True(t, ok, "PortBindings must be present")
+	assert.Equal(t, "8080", firstHostPort(t, pb, "80/tcp"))
+	assert.Equal(t, "", firstHostPort(t, pb, "53/udp"))
+	assert.Equal(t, "3868", firstHostPort(t, pb, "3868/sctp"))
+
+	assert.Equal(t, []any{"/data:/data:ro", "appvol:/var/lib/app"}, hc["Binds"])
+	assert.Equal(t, map[string]any{"Name": "on-failure", "MaximumRetryCount": float64(3)}, hc["RestartPolicy"])
+	assert.Equal(t, "appnet", hc["NetworkMode"])
+}
+
+func TestContainerCreateDefaultsRestartPolicy(t *testing.T) {
+	var got capturedCreateRequest
+	srv := newCreateCaptureServer(t, &got)
+	defer srv.Close()
+
+	cli := newTestClient(t, srv)
+	_, err := cli.ContainerCreate(context.Background(), ContainerCreateOptions{ImageRef: "alpine:3.20"})
+	require.NoError(t, err)
+
+	hc, ok := got.body["HostConfig"].(map[string]any)
+	require.True(t, ok, "HostConfig must be present")
+	assert.Equal(t, map[string]any{"Name": "no", "MaximumRetryCount": float64(0)}, hc["RestartPolicy"])
+	assert.Nil(t, hc["PortBindings"], "no ports means nil PortBindings")
+	assert.Nil(t, hc["Binds"], "no mounts means nil Binds")
+	assert.Nil(t, got.body["Env"], "no env means nil Env")
+	assert.Nil(t, got.body["Entrypoint"], "no entrypoint means nil Entrypoint")
+}

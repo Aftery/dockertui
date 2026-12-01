@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/docker/docker/api/types/container"
+	"github.com/docker/go-connections/nat"
 )
 
 const defaultLogTail = "200"
@@ -75,9 +76,40 @@ func (c *sdkClient) ContainerInspect(ctx context.Context, id string) (ContainerD
 // The Engine create endpoint only returns an ID, so the summary is completed
 // with an inspect call to fill name/state/ports for the returned DTO.
 func (c *sdkClient) ContainerCreate(ctx context.Context, opts ContainerCreateOptions) (ContainerSummary, error) {
+	cfg := &container.Config{
+		Image:      opts.ImageRef,
+		Env:        opts.Env,
+		Entrypoint: opts.Entrypoint,
+	}
+	hc := &container.HostConfig{
+		RestartPolicy: parseRestartPolicy(opts.RestartPolicy),
+	}
+	if opts.Network != "" {
+		hc.NetworkMode = container.NetworkMode(opts.Network)
+	}
+	for _, m := range opts.Mounts {
+		bind := m.Source + ":" + m.Target
+		if m.ReadOnly {
+			bind += ":ro"
+		}
+		hc.Binds = append(hc.Binds, bind)
+	}
+	if len(opts.Ports) > 0 {
+		cfg.ExposedPorts = nat.PortSet{}
+		hc.PortBindings = nat.PortMap{}
+		for _, p := range opts.Ports {
+			port, err := nat.NewPort(protocolOrDefault(p.Protocol), p.ContainerPort)
+			if err != nil {
+				return ContainerSummary{}, fmt.Errorf("create container from image %s (%s): %w", opts.ImageRef, c.endpoint, err)
+			}
+			cfg.ExposedPorts[port] = struct{}{}
+			hc.PortBindings[port] = append(hc.PortBindings[port], nat.PortBinding{HostPort: p.HostPort})
+		}
+	}
+
 	resp, err := c.sdk.ContainerCreate(ctx,
-		&container.Config{Image: opts.ImageRef},
-		&container.HostConfig{},
+		cfg,
+		hc,
 		nil,
 		nil,
 		opts.Name,
@@ -94,6 +126,31 @@ func (c *sdkClient) ContainerCreate(ctx context.Context, opts ContainerCreateOpt
 		return minimalContainerSummary(resp.ID, opts), nil
 	}
 	return mapInspectToSummary(resp.ID, raw, opts), nil
+}
+
+// protocolOrDefault maps an unset protocol to tcp.
+func protocolOrDefault(protocol string) string {
+	if protocol == "" {
+		return "tcp"
+	}
+	return protocol
+}
+
+// parseRestartPolicy converts "on-failure:3" into the SDK shape. An empty
+// value means "no", matching docker run's default.
+func parseRestartPolicy(raw string) container.RestartPolicy {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return container.RestartPolicy{Name: container.RestartPolicyMode("no")}
+	}
+	name, maxRetries, found := strings.Cut(raw, ":")
+	policy := container.RestartPolicy{Name: container.RestartPolicyMode(name)}
+	if found {
+		if n, err := strconv.Atoi(maxRetries); err == nil {
+			policy.MaximumRetryCount = n
+		}
+	}
+	return policy
 }
 
 // minimalContainerSummary builds a fallback summary from the create response

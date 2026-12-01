@@ -277,6 +277,39 @@ func TestRunFormStaleResultIsDropped(t *testing.T) {
 
 // --- F. One-shot highlight -------------------------------------------------
 
+func TestRunFormHighlightSurvivesEarlyContainersMsg(t *testing.T) {
+	fc := &fakeClient{containers: sampleContainers()}
+	m := newPhase2App(t, fc)
+	m.resource = resImages
+	m.cursors[resContainers] = 0
+	m.highlightContainerID = "222222222222abcdef"
+
+	// A container refresh can land before the view switches to the containers
+	// tab. The highlight must stay pending instead of being dropped silently.
+	next, _ := m.Update(containersMsg{
+		containers: sampleContainers(),
+		fetchedAt:  time.Now(),
+	})
+	app := next.(App)
+	assert.Equal(t, "222222222222abcdef", app.highlightContainerID,
+		"容器列表在切 tab 前到达时高亮不应被丢弃")
+	assert.Equal(t, 0, app.cursors[resContainers],
+		"非容器 tab 收到列表时不应移动 cursor")
+
+	// Once the containers tab is active, the next list applies the highlight.
+	switched, _ := app.switchResource(resContainers)
+	app = switched.(App)
+	next, _ = app.Update(containersMsg{
+		containers: sampleContainers(),
+		fetchedAt:  time.Now(),
+	})
+	app = next.(App)
+	assert.Equal(t, 1, app.cursors[resContainers],
+		"切回容器 tab 后高亮应生效")
+	assert.Empty(t, app.highlightContainerID,
+		"高亮生效后应被消费并清空")
+}
+
 func TestRunFormHighlightConsumedByContainersMsg(t *testing.T) {
 	fc := &fakeClient{containers: sampleContainers()}
 	m := newPhase2App(t, fc)
@@ -302,4 +335,117 @@ func TestRunFormHighlightConsumedByContainersMsg(t *testing.T) {
 	app = next.(App)
 	assert.Equal(t, 0, app.cursors[resContainers],
 		"高亮消费后再次刷新不应移动 cursor")
+}
+
+// --- G. Full run form (F1) -------------------------------------------------
+
+func pressKey(t *testing.T, app App, msg tea.KeyMsg) App {
+	t.Helper()
+	next, _ := app.Update(msg)
+	return next.(App)
+}
+
+func pressTab(t *testing.T, app App) App {
+	return pressKey(t, app, tea.KeyMsg{Type: tea.KeyTab})
+}
+
+func pressShiftTab(t *testing.T, app App) App {
+	return pressKey(t, app, tea.KeyMsg{Type: tea.KeyShiftTab})
+}
+
+func TestRunFormTabCyclesFocus(t *testing.T) {
+	app := openRunFormForTest(t, newRunFormApp(t, &fakeClient{}))
+	assert.Equal(t, fieldName, app.runForm.focus)
+
+	app = pressTab(t, app)
+	assert.Equal(t, fieldPorts, app.runForm.focus)
+	for i := 0; i < 6; i++ {
+		app = pressTab(t, app)
+	}
+	assert.Equal(t, fieldName, app.runForm.focus, "tab 应循环回名称")
+
+	app = pressShiftTab(t, app)
+	assert.Equal(t, fieldEntrypoint, app.runForm.focus, "shift+tab 应反向循环")
+}
+
+func TestRunFormInvalidPortBlocksSubmit(t *testing.T) {
+	fc := &fakeClient{}
+	app := openRunFormForTest(t, newRunFormApp(t, fc))
+	app = pressTab(t, app) // 焦点到端口
+	app = typeKeys(t, app, "not-a-port")
+
+	next, cmd := app.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	app = next.(App)
+
+	assert.NotNil(t, cmd, "校验失败应返回聚焦字段的命令（textinput blink）")
+	assert.Contains(t, app.runForm.inlineErr, "端口:")
+	assert.Equal(t, fieldPorts, app.runForm.focus, "焦点应跳到出错字段")
+	assert.Empty(t, fc.createdContainers, "校验失败不应调用 ContainerCreate")
+	assert.False(t, app.runForm.submitting)
+}
+
+func TestRunFormSubmitsFullOptions(t *testing.T) {
+	fc := &fakeClient{
+		containerCreateSummary: dockerx.ContainerSummary{ID: "new-id", Name: "web"},
+	}
+	app := openRunFormForTest(t, newRunFormApp(t, fc))
+	app = typeKeys(t, app, "web")
+	app = pressTab(t, app)
+	app = typeKeys(t, app, "8080:80")
+	app = pressTab(t, app)
+	app = typeKeys(t, app, "APP_ENV=prod")
+	app = pressTab(t, app)
+	app = typeKeys(t, app, "/data:/data:ro")
+	app = pressTab(t, app) // restart 默认 no，保持不变
+	app = pressTab(t, app)
+	app = typeKeys(t, app, "appnet")
+	app = pressTab(t, app)
+	app = typeKeys(t, app, "/bin/sh")
+
+	next, cmd := app.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	app = next.(App)
+	require.NotNil(t, cmd)
+	msg := cmd().(runResultMsg)
+	require.NoError(t, msg.err)
+
+	require.Len(t, fc.createdContainers, 1)
+	got := fc.createdContainers[0].Options
+	assert.Equal(t, "web", got.Name)
+	assert.Equal(t, "redis:7", got.ImageRef)
+	assert.Equal(t, []string{"APP_ENV=prod"}, got.Env)
+	assert.Equal(t, []dockerx.PortMapping{{HostPort: "8080", ContainerPort: "80", Protocol: "tcp"}}, got.Ports)
+	assert.Equal(t, []dockerx.MountSpec{{Source: "/data", Target: "/data", ReadOnly: true}}, got.Mounts)
+	assert.Equal(t, "no", got.RestartPolicy)
+	assert.Equal(t, "appnet", got.Network)
+	assert.Equal(t, []string{"/bin/sh"}, got.Entrypoint)
+}
+
+func TestRunFormAcceptsLongEnvList(t *testing.T) {
+	app := openRunFormForTest(t, newRunFormApp(t, &fakeClient{}))
+	app = pressTab(t, app) // 端口
+	app = pressTab(t, app) // 环境变量
+	for i := 0; i < 300; i++ {
+		next, _ := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'A'}})
+		app = next.(App)
+	}
+	assert.Len(t, app.runForm.env.value(), 300, "长输入不应被 256 字符截断")
+}
+
+func TestRunFormRendersAsModalOverlay(t *testing.T) {
+	app := openRunFormForTest(t, newRunFormApp(t, &fakeClient{}))
+	view := app.View()
+
+	assert.Contains(t, view, "运行镜像")
+	for _, label := range []string{"名称", "端口", "环境变量", "挂载", "restart", "网络", "entrypoint"} {
+		assert.Contains(t, view, label)
+	}
+	assert.Contains(t, view, "Tab/Shift+Tab")
+}
+
+func TestRunFormDoesNotShrinkTable(t *testing.T) {
+	base := newRunFormApp(t, &fakeClient{})
+	before := base.listExtraLines()
+
+	app := openRunFormForTest(t, base)
+	assert.Equal(t, before, app.listExtraLines(), "弹层不应占用列表行数")
 }

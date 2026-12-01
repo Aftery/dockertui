@@ -1061,6 +1061,8 @@ func (m App) View() string {
 		body = m.renderExecFormView(m.width, m.bodyAreaHeight())
 	case m.execOutput.open:
 		body = m.execOutput.View(m.theme)
+	case m.runForm.open:
+		body = m.runForm.View(m.width, m.bodyAreaHeight(), m.theme)
 	case m.pruneModal.open:
 		body = m.pruneModal.View(m.width, m.bodyAreaHeight(), m.theme)
 	case m.confirm.open:
@@ -1138,12 +1140,6 @@ func (m App) listExtraLines() int {
 			extra++
 		}
 	}
-	if m.runForm.open {
-		extra += 3 // title + name + hint
-		if m.runForm.inlineErr != "" {
-			extra++
-		}
-	}
 	if m.resource == resImages && (m.pull.promptOpen || m.pull.active || m.build.active || m.buildForm.open) {
 		extra++
 		if m.buildForm.open && m.buildForm.kind == buildFormBuild {
@@ -1218,14 +1214,18 @@ func (m *App) clampCursor() {
 // the cursor is clamped, so the new container is selected and scrolled into
 // view. A missing ID (list not yet refreshed) simply drops the highlight.
 func (m *App) applyContainerHighlight() {
-	if m.highlightContainerID == "" {
+	id := m.highlightContainerID
+	if id == "" {
 		return
 	}
-	id := m.highlightContainerID
-	m.highlightContainerID = ""
+	// A container list can arrive before the view switches to the containers
+	// tab (e.g. a refresh that was already in flight). Keep the request pending
+	// instead of dropping it silently; the next list received while the
+	// containers tab is active applies it.
 	if m.resource != resContainers {
 		return
 	}
+	m.highlightContainerID = ""
 	for i, c := range m.filteredContainers() {
 		if c.ID != id {
 			continue

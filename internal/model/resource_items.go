@@ -31,6 +31,11 @@ func (t *textInputState) setWidth(width int) {
 	t.input.Width = width
 }
 
+// setCharLimit raises or lowers the number of runes the input accepts.
+func (t *textInputState) setCharLimit(n int) {
+	t.input.CharLimit = n
+}
+
 func (t *textInputState) focus() tea.Cmd {
 	t.input.Focus()
 	t.input.CursorEnd()
