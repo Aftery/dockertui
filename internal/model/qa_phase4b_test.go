@@ -59,12 +59,6 @@ func (s *fakeExecSession) ExitCode(context.Context) (int, error) {
 	return s.exitCode, s.exitErr
 }
 
-func (s *fakeExecSession) resizeCalls() [][2]uint {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return append([][2]uint(nil), s.resizes...)
-}
-
 func (s *fakeExecSession) closeCalls() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()

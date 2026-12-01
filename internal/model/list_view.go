@@ -173,9 +173,10 @@ func (m App) minimalHints() string {
 
 func (m App) renderStatusBar() string {
 	connBadge := m.theme.StatusOK.Render("● Connected")
-	if m.view == viewError {
+	switch m.view {
+	case viewError:
 		connBadge = m.theme.StatusError.Render("● Disconnected")
-	} else if m.view == viewLoading {
+	case viewLoading:
 		connBadge = m.theme.Hint.Render("● Connecting...")
 	}
 

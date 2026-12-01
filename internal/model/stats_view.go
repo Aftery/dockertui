@@ -44,10 +44,6 @@ func (s *statsView) setSize(width, height int) {
 	s.height = height
 }
 
-func (s *statsView) start(cli dockerx.Client, containerID string) tea.Cmd {
-	return s.startHost(cli, containerID, 0)
-}
-
 func (s *statsView) startHost(cli dockerx.Client, containerID string, hostGen uint64) tea.Cmd {
 	s.stop()
 	s.hostGen = hostGen
@@ -176,10 +172,6 @@ func (s statsView) View(theme ui.Theme) string {
 func writeStatRow(b *strings.Builder, theme ui.Theme, label, val string) {
 	lbl := theme.DetailLabel.Render(ui.PadDisplay(label, 12))
 	b.WriteString(lbl + "  " + theme.DetailValue.Render(val) + "\n")
-}
-
-func waitNextStatsCmd(gen uint64, ch <-chan stream.StatsEvent) tea.Cmd {
-	return waitNextStatsCmdHost(gen, 0, ch)
 }
 
 func waitNextStatsCmdHost(hostGen, gen uint64, ch <-chan stream.StatsEvent) tea.Cmd {

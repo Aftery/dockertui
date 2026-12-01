@@ -81,10 +81,6 @@ func (d *detailView) setSize(width, height int) {
 	d.stats.setSize(width, contentH)
 }
 
-func (d *detailView) open(summary dockerx.ContainerSummary, tab detailTab, cli dockerx.Client, theme ui.Theme) tea.Cmd {
-	return d.openHost(summary, tab, cli, 0, theme)
-}
-
 func (d *detailView) openHost(summary dockerx.ContainerSummary, tab detailTab, cli dockerx.Client, hostGen uint64, theme ui.Theme) tea.Cmd {
 	d.stopStreams()
 
@@ -132,10 +128,6 @@ func (d *detailView) setDetail(detail dockerx.ContainerDetail, theme ui.Theme) {
 	d.syncContent(theme)
 }
 
-func (d *detailView) switchTab(target detailTab, cli dockerx.Client) tea.Cmd {
-	return d.switchTabHost(target, cli, 0)
-}
-
 func (d *detailView) switchTabHost(target detailTab, cli dockerx.Client, hostGen uint64) tea.Cmd {
 	if target < 0 || target >= detailTabCount || target == d.tab {
 		return nil
@@ -162,10 +154,6 @@ func (d *detailView) switchTabHost(target detailTab, cli dockerx.Client, hostGen
 func (d *detailView) stopStreams() {
 	d.logs.stop()
 	d.stats.stop()
-}
-
-func (d *detailView) handleKey(msg tea.KeyMsg, keys ui.KeyMap, cli dockerx.Client) tea.Cmd {
-	return d.handleKeyHost(msg, keys, cli, 0)
 }
 
 func (d *detailView) handleKeyHost(msg tea.KeyMsg, keys ui.KeyMap, cli dockerx.Client, hostGen uint64) tea.Cmd {
@@ -306,13 +294,13 @@ func renderMountsContent(mounts []dockerx.MountInfo, theme ui.Theme) string {
 		if m.Mode != "" {
 			modePart = " (" + m.Mode + ")"
 		}
-		b.WriteString(fmt.Sprintf("%s  %s -> %s  [%s]%s\n",
+		fmt.Fprintf(&b, "%s  %s -> %s  [%s]%s\n",
 			theme.DetailLabel.Render("["+mType+"]"),
 			theme.DetailValue.Render(fallbackDash(m.Source)),
 			theme.DetailValue.Render(fallbackDash(m.Destination)),
 			rw,
 			modePart,
-		))
+		)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

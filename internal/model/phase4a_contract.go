@@ -11,6 +11,7 @@ import (
 // them directly. They exist here (rather than importing dockerx at every call
 // site) purely as short, stable local names.
 
+// Phase 4A contract aliases re-exported from dockerx for the model layer.
 type SystemPruneOptions = dockerx.SystemPruneOptions
 type SystemPruneReport = dockerx.SystemPruneReport
 type DiskUsageReport = dockerx.DiskUsageReport

@@ -1261,10 +1261,6 @@ func (m App) fetchContainersCmd() tea.Cmd {
 	return fetchContainersCmdHost(m.client, m.hostGen)
 }
 
-func fetchContainersCmd(cli dockerx.Client) tea.Cmd {
-	return fetchContainersCmdHost(cli, 0)
-}
-
 func fetchContainersCmdHost(cli dockerx.Client, hostGen uint64) tea.Cmd {
 	return func() tea.Msg {
 		if cli == nil {
@@ -1281,10 +1277,6 @@ func fetchContainersCmdHost(cli dockerx.Client, hostGen uint64) tea.Cmd {
 	}
 }
 
-func fetchImagesCmd(cli dockerx.Client) tea.Cmd {
-	return fetchImagesCmdHost(cli, 0)
-}
-
 func fetchImagesCmdHost(cli dockerx.Client, hostGen uint64) tea.Cmd {
 	return func() tea.Msg {
 		if cli == nil {
@@ -1295,10 +1287,6 @@ func fetchImagesCmdHost(cli dockerx.Client, hostGen uint64) tea.Cmd {
 		list, err := cli.ListImages(ctx)
 		return imagesMsg{hostGen: hostGen, images: list, err: err, fetchedAt: time.Now()}
 	}
-}
-
-func fetchNetworksCmd(cli dockerx.Client) tea.Cmd {
-	return fetchNetworksCmdHost(cli, 0)
 }
 
 func fetchNetworksCmdHost(cli dockerx.Client, hostGen uint64) tea.Cmd {
@@ -1313,10 +1301,6 @@ func fetchNetworksCmdHost(cli dockerx.Client, hostGen uint64) tea.Cmd {
 	}
 }
 
-func fetchVolumesCmd(cli dockerx.Client) tea.Cmd {
-	return fetchVolumesCmdHost(cli, 0)
-}
-
 func fetchVolumesCmdHost(cli dockerx.Client, hostGen uint64) tea.Cmd {
 	return func() tea.Msg {
 		if cli == nil {
@@ -1329,10 +1313,6 @@ func fetchVolumesCmdHost(cli dockerx.Client, hostGen uint64) tea.Cmd {
 	}
 }
 
-func inspectContainerCmd(cli dockerx.Client, id string) tea.Cmd {
-	return inspectContainerCmdHost(cli, 0, id)
-}
-
 func inspectContainerCmdHost(cli dockerx.Client, hostGen uint64, id string) tea.Cmd {
 	return func() tea.Msg {
 		if cli == nil {
@@ -1343,10 +1323,6 @@ func inspectContainerCmdHost(cli dockerx.Client, hostGen uint64, id string) tea.
 		detail, err := cli.ContainerInspect(ctx, id)
 		return inspectResultMsg{hostGen: hostGen, id: id, detail: detail, err: err}
 	}
-}
-
-func containerActionCmd(cli dockerx.Client, action, id, name string) tea.Cmd {
-	return containerActionCmdHost(cli, 0, action, id, name)
 }
 
 func containerActionCmdHost(cli dockerx.Client, hostGen uint64, action, id, name string) tea.Cmd {

@@ -207,7 +207,8 @@ func (r *execRunner) Run() error {
 	if crErr != nil {
 		closeSession()
 		select {
-		case <-outDone:
+		case err := <-outDone:
+			_ = err
 		case <-time.After(execShutdownGrace):
 		}
 		r.result.Err = crErr
@@ -274,7 +275,8 @@ func (r *execRunner) Run() error {
 	closeSession()
 
 	select {
-	case <-outDone:
+	case err := <-outDone:
+		_ = err
 	case <-time.After(execShutdownGrace):
 	}
 

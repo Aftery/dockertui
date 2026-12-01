@@ -105,11 +105,10 @@ type fakeClient struct {
 	createdNetworks  []networkCreateCall
 	createdVolumes   []volumeCreateCall
 
-	buildEvents  []BuildProgress
-	buildErr     error
-	buildOpts    []ImageBuildOptions
-	buildCalls   int
-	buildTarData []byte
+	buildEvents []BuildProgress
+	buildErr    error
+	buildOpts   []ImageBuildOptions
+	buildCalls  int
 
 	tagErr   error
 	tagCalls []tagCall

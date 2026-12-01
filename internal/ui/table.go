@@ -50,20 +50,20 @@ func ContainerColumns(totalWidth int) []Column {
 	}
 }
 
-// TruncateDisplay shortens s to at most max terminal cells, appending "..." when
+// TruncateDisplay shortens s to at most limit terminal cells, appending "..." when
 // truncation occurs. Wide (CJK) runes count as two cells and ANSI escape
 // sequences count as zero, so already-styled strings stay intact.
-func TruncateDisplay(s string, max int) string {
-	if max <= 0 {
+func TruncateDisplay(s string, limit int) string {
+	if limit <= 0 {
 		return ""
 	}
-	if PlainWidth(s) <= max {
+	if PlainWidth(s) <= limit {
 		return s
 	}
-	if max <= 3 {
-		return cutByCells(s, max, "")
+	if limit <= 3 {
+		return cutByCells(s, limit, "")
 	}
-	return cutByCells(s, max-3, "...")
+	return cutByCells(s, limit-3, "...")
 }
 
 // cutByCells keeps at most limit display cells of s, preserving ANSI sequences,

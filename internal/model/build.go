@@ -297,10 +297,6 @@ func (m App) handleBuildProgress(msg buildProgressMsg) (tea.Model, tea.Cmd) {
 	return m, waitNextBuildCmdHost(msg.hostGen, msg.gen, m.build.ch)
 }
 
-func waitNextBuildCmd(gen uint64, ch <-chan BuildProgress) tea.Cmd {
-	return waitNextBuildCmdHost(0, gen, ch)
-}
-
 func waitNextBuildCmdHost(hostGen, gen uint64, ch <-chan BuildProgress) tea.Cmd {
 	if ch == nil {
 		return nil

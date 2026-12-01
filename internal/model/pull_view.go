@@ -69,10 +69,6 @@ func (m App) startPull(ref string) (tea.Model, tea.Cmd) {
 	return m, startPullCmdHost(m.client, m.hostGen, gen, ref)
 }
 
-func startPullCmd(cli dockerx.Client, gen uint64, ref string) tea.Cmd {
-	return startPullCmdHost(cli, 0, gen, ref)
-}
-
 func startPullCmdHost(cli dockerx.Client, hostGen, gen uint64, ref string) tea.Cmd {
 	if cli == nil {
 		return func() tea.Msg {
@@ -157,12 +153,6 @@ func (p *pullState) stop() {
 	p.ch = nil
 	p.active = false
 	p.gen++
-}
-
-// waitNextPullCmd waits for the next pull event on ch. A closed channel resolves
-// to a synthetic Done event so the UI always terminates the progress line.
-func waitNextPullCmd(gen uint64, ch <-chan dockerx.PullProgress) tea.Cmd {
-	return waitNextPullCmdHost(gen, 0, ch)
 }
 
 func waitNextPullCmdHost(hostGen, gen uint64, ch <-chan dockerx.PullProgress) tea.Cmd {

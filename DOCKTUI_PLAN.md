@@ -483,7 +483,7 @@ keybindings: {}      # 键位覆盖
 - [x] 多主机配置可切换，TLS 远程可连接。（Phase 3；远程 `tcp://` 强制 TLS 并校验证书字段）
 - [x] 容器 exec：交互 shell、resize、一次性命令、分离与退出码均正确，且 `-race` 无泄漏。（Phase 4B 真机验证，见第 12 节）
 - [x] Docker 不可用时显示友好错误页而非 panic；可选启动动作行为符合第 11 节且终端不花屏。（`viewError` + `StartDaemon` 经 `tea.ExecProcess`）
-- [ ] `go vet`、`gofmt -l`、`golangci-lint`、单元测试、`-race` 全部通过。（单元测试 / `-race` / `go vet` / `gofmt -l` 已通过；**golangci-lint 本机未安装，待环境具备后补跑**）
+- [x] `go vet`、`gofmt -l`、`golangci-lint`、单元测试、`-race` 全部通过。（2026-12-01：golangci-lint v2.15.0 补跑通过，0 issues；清理 26 处 unused 死代码、修复弃用 API 与 errcheck，新增 `.golangci.yml` 豁免测试噪音）
 - [ ] `CGO_ENABLED=0` 单二进制在 Linux 可运行。（linux/amd64 交叉编译通过；尚未在 Linux 实机运行验证）
 
 ## 17. 已确认决策与剩余开放问题

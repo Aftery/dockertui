@@ -1,3 +1,5 @@
+// Command dockertui is a cross-platform terminal UI for managing Docker
+// containers, images, networks, and volumes.
 package main
 
 import (

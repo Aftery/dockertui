@@ -175,8 +175,11 @@ func jsonMessageError(msg jsonmessage.JSONMessage) error {
 		}
 		return fmt.Errorf("image pull failed (code %d)", msg.Error.Code)
 	}
-	if msg.ErrorMessage != "" {
-		return errors.New(msg.ErrorMessage)
+	// Legacy daemons send a top-level "error" string instead of errorDetail.
+	// JSONMessage.ErrorMessage is deprecated but is the only field carrying it;
+	// keep the fallback until Engine API support for legacy frames is dropped.
+	if legacy := msg.ErrorMessage; legacy != "" { //nolint:staticcheck // SA1019: only field carrying the legacy "error" string
+		return errors.New(legacy)
 	}
 	return nil
 }

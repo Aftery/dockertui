@@ -38,6 +38,7 @@ type ContainerSummary struct {
 // LogStreamKind identifies the output stream a log line originated from.
 type LogStreamKind string
 
+// Stream kinds returned by the log stream.
 const (
 	StreamStdout LogStreamKind = "stdout"
 	StreamStderr LogStreamKind = "stderr"

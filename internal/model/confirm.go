@@ -228,10 +228,6 @@ func imageDisplayName(img dockerx.ImageSummary) string {
 	return "-"
 }
 
-func imageRemoveCmd(cli dockerx.Client, id, display string) tea.Cmd {
-	return imageRemoveCmdHost(cli, 0, id, display)
-}
-
 func imageRemoveCmdHost(cli dockerx.Client, hostGen uint64, id, display string) tea.Cmd {
 	return func() tea.Msg {
 		if cli == nil {
@@ -242,10 +238,6 @@ func imageRemoveCmdHost(cli dockerx.Client, hostGen uint64, id, display string) 
 		refs, err := cli.ImageRemove(ctx, id, true, true)
 		return resourceActionMsg{hostGen: hostGen, kind: resImages, action: "remove", target: id, display: display, refs: refs, err: err}
 	}
-}
-
-func networkRemoveCmd(cli dockerx.Client, id, name string) tea.Cmd {
-	return networkRemoveCmdHost(cli, 0, id, name)
 }
 
 func networkRemoveCmdHost(cli dockerx.Client, hostGen uint64, id, name string) tea.Cmd {
@@ -259,10 +251,6 @@ func networkRemoveCmdHost(cli dockerx.Client, hostGen uint64, id, name string) t
 	}
 }
 
-func volumeRemoveCmd(cli dockerx.Client, name string) tea.Cmd {
-	return volumeRemoveCmdHost(cli, 0, name)
-}
-
 func volumeRemoveCmdHost(cli dockerx.Client, hostGen uint64, name string) tea.Cmd {
 	return func() tea.Msg {
 		if cli == nil {
@@ -272,11 +260,6 @@ func volumeRemoveCmdHost(cli dockerx.Client, hostGen uint64, name string) tea.Cm
 		defer cancel()
 		return resourceActionMsg{hostGen: hostGen, kind: resVolumes, action: "remove", target: name, display: name, err: cli.VolumeRemove(ctx, name, true)}
 	}
-}
-
-// pruneCmd prunes the given resource and reports deleted counts + reclaimed bytes.
-func pruneCmd(cli dockerx.Client, kind resourceKind) tea.Cmd {
-	return pruneCmdHost(cli, 0, kind)
 }
 
 func pruneCmdHost(cli dockerx.Client, hostGen uint64, kind resourceKind) tea.Cmd {

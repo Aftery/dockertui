@@ -90,19 +90,19 @@ func FormatDuration(d time.Duration) string {
 	return fmt.Sprintf("%dd", int(d.Hours()/24))
 }
 
-// Truncate shortens s to at most max runes, appending "..." when truncated.
-func Truncate(s string, max int) string {
-	if max <= 0 {
+// Truncate shortens s to at most limit runes, appending "..." when truncated.
+func Truncate(s string, limit int) string {
+	if limit <= 0 {
 		return ""
 	}
 	runes := []rune(s)
-	if len(runes) <= max {
+	if len(runes) <= limit {
 		return s
 	}
-	if max <= 3 {
-		return string(runes[:max])
+	if limit <= 3 {
+		return string(runes[:limit])
 	}
-	return string(runes[:max-3]) + "..."
+	return string(runes[:limit-3]) + "..."
 }
 
 // FormatBytes formats a byte count into human-readable IEC units (B/KiB/MiB/GiB/TiB).

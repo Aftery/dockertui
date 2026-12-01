@@ -57,10 +57,6 @@ func (l *logsView) setSize(width, height int) {
 	}
 }
 
-func (l *logsView) start(cli dockerx.Client, containerID string) tea.Cmd {
-	return l.startHost(cli, containerID, 0)
-}
-
 func (l *logsView) startHost(cli dockerx.Client, containerID string, hostGen uint64) tea.Cmd {
 	l.stop()
 	l.hostGen = hostGen
@@ -233,10 +229,6 @@ func (l logsView) View(theme ui.Theme) string {
 		body += "\n" + theme.StatusError.Render(fmt.Sprintf("日志流中断: %v", l.err))
 	}
 	return toolbar + "\n" + body
-}
-
-func waitNextLogCmd(gen uint64, ch <-chan stream.LogEvent) tea.Cmd {
-	return waitNextLogCmdHost(gen, 0, ch)
 }
 
 func waitNextLogCmdHost(hostGen, gen uint64, ch <-chan stream.LogEvent) tea.Cmd {

@@ -343,13 +343,13 @@ func mapNetworkInfo(ns *container.NetworkSettings) (string, []string) {
 	}
 	sort.Strings(networks)
 
-	ip := ns.IPAddress
-	if ip == "" {
-		for _, name := range networks {
-			if ep := ns.Networks[name]; ep != nil && ep.IPAddress != "" {
-				ip = ep.IPAddress
-				break
-			}
+	// NetworkSettings.IPAddress is deprecated (removed in Engine API v29);
+	// the primary endpoint IP now lives in the per-network map.
+	var ip string
+	for _, name := range networks {
+		if ep := ns.Networks[name]; ep != nil && ep.IPAddress != "" {
+			ip = ep.IPAddress
+			break
 		}
 	}
 	return ip, networks
