@@ -484,7 +484,7 @@ keybindings: {}      # 键位覆盖
 - [x] 容器 exec：交互 shell、resize、一次性命令、分离与退出码均正确，且 `-race` 无泄漏。（Phase 4B 真机验证，见第 12 节）
 - [x] Docker 不可用时显示友好错误页而非 panic；可选启动动作行为符合第 11 节且终端不花屏。（`viewError` + `StartDaemon` 经 `tea.ExecProcess`）
 - [x] `go vet`、`gofmt -l`、`golangci-lint`、单元测试、`-race` 全部通过。（2026-12-01：golangci-lint v2.15.0 补跑通过，0 issues；清理 26 处 unused 死代码、修复弃用 API 与 errcheck，新增 `.golangci.yml` 豁免测试噪音）
-- [ ] `CGO_ENABLED=0` 单二进制在 Linux 可运行。（linux/amd64 交叉编译通过；尚未在 Linux 实机运行验证）
+- [x] `CGO_ENABLED=0` 单二进制在 Linux 可运行。（2026-12-01：本机即 Linux x86-64，`file bin/dockertui` 确认 statically linked ELF，`./bin/dockertui --help` 正常输出、exit=0；linux/amd64、windows/amd64、darwin/arm64 三平台交叉编译均 rc=0）
 
 ## 17. 已确认决策与剩余开放问题
 
@@ -506,7 +506,7 @@ keybindings: {}      # 键位覆盖
   - `Esc` 作为分离键有选择性：仅当整块输入恰为 1 字节时生效，转义序列原样透传；`exec_detach_keys` 可改为 `ctrl+]`。
 
 **剩余开放问题**
-- `golangci-lint` 未在本机安装，`make lint` 待环境具备后执行；`gofmt`/`go vet`/`go test -race`/`CGO_ENABLED=0 build` 已通过。
+- ~~`golangci-lint` 未在本机安装~~ → **已解决（2026-12-01）**：golangci-lint v2.15.0 已安装并跑通，0 issues；`gofmt`/`go vet`/`go test -race`/`CGO_ENABLED=0 build` 全部通过。剩余待办见第 20 节。
 
 **Phase 4B 真机验证结果（已在本机 Docker daemon 上跑通）**
 
@@ -649,4 +649,65 @@ PASS
 **范围外（后续里程碑）**：端口映射、环境变量、挂载、restart 策略、网络选择、entrypoint 覆盖。
 
 **剩余开放问题（不阻塞开工，实现中确认）**
-- `golangci-lint` 未在本机安装，`make lint` 待环境具备后执行。
+- ~~`golangci-lint` 未在本机安装~~ → **已解决（2026-12-01）**，见第 16 节验收项。
+- **高亮顺序脆弱点（待加固）**：`applyContainerHighlight` 先清空 `highlightContainerID` 再判断当前 tab，若 `containersMsg` 在切 tab 之前到达，高亮会被静默丢弃。当前 `handleRunResult` 的顺序（先 `switchResource` 后设高亮）不会触发，但这是隐式顺序依赖，见第 20 节 R1。
+
+## 20. 剩余待办与待修复清单
+
+> 2026-12-01 复核。本节是**唯一权威的待办清单**，第 16/17/19 节的过期记录已同步修正。
+> 状态：`[ ]` 未做 / `[~]` 部分完成 / `[x]` 已完成。
+
+### 20.1 需要修复（有已知缺陷或脆弱点）
+
+- [ ] **R1 高亮顺序脆弱点**（Phase 5 引入）
+  `internal/model/app.go` 的 `applyContainerHighlight` 先清空 `highlightContainerID`、再判断 `m.resource != resContainers` 提前返回。若 `containersMsg` 在切 tab 之前到达，高亮被静默丢弃且无任何提示。
+  - 当前不触发：`handleRunResult` 先 `switchResource(resContainers)` 再设 `highlightContainerID`。
+  - 风险：将来有人调整 `handleRunResult` 的语句顺序，功能会静默失效（无测试能捕获，因为现有测试是按当前顺序构造的）。
+  - 建议修法（二选一）：① 把清空挪到 tab 判断之后；② 保留现行为但在 `handleRunResult` 加注释钉死「必须先 switchResource 再设高亮」，并补一条断言顺序的测试。
+  - 验收：新增测试覆盖「`containersMsg` 先于切 tab 到达」的场景，行为明确（保留或丢弃都要有断言）。
+
+- [ ] **R2 `r` 键三重语义的文档一致性**
+  `r` 现在同时是：容器 tab 的 Restart、Images tab 的 Run、错误页的 Retry。三者靠 view/resource 判定分流，逻辑正确但语义密集。
+  - 现状：`keys_run_test.go` 已在注释里说明，README 键位表已注明。
+  - 待办：确认 `?` 帮助页对这三种语义都有清晰说明（当前只加了 run 条目）。
+  - 验收：帮助页 `r` 相关条目覆盖三种场景。
+
+### 20.2 未做的功能（按优先级）
+
+- [ ] **F1 运行容器：完整参数表单**（Phase 5 后续里程碑）
+  当前最小版只问容器名。缺：端口映射（`-p`）、环境变量（`-e`）、挂载（`-v`）、restart 策略、网络选择、entrypoint 覆盖。
+  - 建议拆成独立里程碑，先做端口 + 环境变量（覆盖大多数场景），挂载和网络次之。
+  - 需要新表单视图（多字段 + 焦点路由），可复用 `createForm` 的焦点模式但要扩展。
+  - 验收：能通过 TUI 跑起一个带端口映射和环境变量的容器。
+
+- [ ] **F2 发布渠道**（明确标注「后续再配置」）
+  - `.goreleaser.yaml` 尚不存在（已确认：仓库根目录无该文件）。
+  - 交叉编译本身已验证可用（linux/amd64、windows/amd64、darwin/arm64 均 rc=0），缺的是打包与分发配置。
+  - 待做：goreleaser 配置（多平台 amd64+arm64）、GitHub Release 自动化、Homebrew tap、Scoop manifest、AUR PKGBUILD。
+  - 验收：打 tag 能自动产出三平台二进制并发布。
+
+- [ ] **F3 真机集成测试纳入 CI**
+  `DOCKER_INTEGRATION=1` 那套（含真机 exec）2026-12-01 已在本机重跑通过，但仍是手动触发。
+  - 待做：CI 里加一个带 Docker 的 job 跑这套测试，或至少在 PR 模板里列为可选检查项。
+  - 验收：CI 能自动跑 `DOCKER_INTEGRATION=1 go test -race -run TestIntegration ./internal/dockerx/`。
+
+### 20.3 已完成（本轮验证，留档备查）
+
+- [x] **golangci-lint 补跑**：v2.15.0 安装并跑通，0 issues。
+- [x] **Linux 实机运行验证**：本机即 Linux x86-64，静态链接 ELF，`--help` 正常，exit=0。
+- [x] **三平台交叉编译**：linux/amd64、windows/amd64、darwin/arm64 全部 rc=0。
+- [x] **真机集成测试重跑**：`DOCKER_INTEGRATION=1 go test -race -run TestIntegration ./internal/dockerx/` → ok，3.2s。
+
+### 20.4 验证基线（每次改动后应保持）
+
+```
+gofmt -l .                              # 无输出
+go vet ./...                            # 通过
+go test ./...                           # 全 ok
+go test -race ./...                     # 全 ok
+golangci-lint run ./...                 # 0 issues
+make build                              # 产出 bin/dockertui
+GOOS=linux|windows|darwin 交叉编译       # 均 rc=0
+DOCKER_INTEGRATION=1 go test -race -run TestIntegration ./internal/dockerx/
+```
+
