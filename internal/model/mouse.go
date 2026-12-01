@@ -50,6 +50,7 @@ func (m App) modalOpen() bool {
 		m.pull.promptOpen ||
 		m.buildForm.open ||
 		m.createForm.open ||
+		m.runForm.open ||
 		m.execForm.open ||
 		m.execOutput.open ||
 		m.compose.open

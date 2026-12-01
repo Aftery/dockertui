@@ -71,6 +71,95 @@ func (c *sdkClient) ContainerInspect(ctx context.Context, id string) (ContainerD
 	return mapContainerDetail(raw), nil
 }
 
+// ContainerCreate creates a container from an image without starting it.
+// The Engine create endpoint only returns an ID, so the summary is completed
+// with an inspect call to fill name/state/ports for the returned DTO.
+func (c *sdkClient) ContainerCreate(ctx context.Context, opts ContainerCreateOptions) (ContainerSummary, error) {
+	resp, err := c.sdk.ContainerCreate(ctx,
+		&container.Config{Image: opts.ImageRef},
+		&container.HostConfig{},
+		nil,
+		nil,
+		opts.Name,
+	)
+	if err != nil {
+		return ContainerSummary{}, fmt.Errorf("create container from image %s (%s): %w", opts.ImageRef, c.endpoint, err)
+	}
+
+	// Inspect gives the full summary (daemon-generated name, created state,
+	// port bindings). If it fails, keep the identity from the create response
+	// rather than losing the ID the caller needs in order to start the container.
+	raw, err := c.sdk.ContainerInspect(ctx, resp.ID)
+	if err != nil {
+		return minimalContainerSummary(resp.ID, opts), nil
+	}
+	return mapInspectToSummary(resp.ID, raw, opts), nil
+}
+
+// minimalContainerSummary builds a fallback summary from the create response
+// alone, used when the follow-up inspect call fails.
+func minimalContainerSummary(id string, opts ContainerCreateOptions) ContainerSummary {
+	name := opts.Name
+	if name == "" {
+		name = truncateID(id)
+	}
+	return ContainerSummary{
+		ID:      id,
+		ShortID: truncateID(id),
+		Name:    name,
+		Image:   opts.ImageRef,
+		State:   "created",
+	}
+}
+
+// mapInspectToSummary converts an inspect response into the list-view DTO.
+// Fields missing from the response fall back to the create request values so
+// the caller always gets a usable row. createID is the ID returned by the
+// create call and stays authoritative when the inspect body omits its own.
+func mapInspectToSummary(createID string, raw container.InspectResponse, opts ContainerCreateOptions) ContainerSummary {
+	summary := ContainerSummary{
+		ID:      createID,
+		ShortID: truncateID(createID),
+		Image:   opts.ImageRef,
+		State:   "created",
+	}
+
+	if raw.ContainerJSONBase != nil {
+		if raw.ID != "" {
+			summary.ID = raw.ID
+			summary.ShortID = truncateID(raw.ID)
+		}
+		summary.Name = strings.TrimPrefix(raw.Name, "/")
+		if raw.Image != "" {
+			summary.Image = raw.Image
+		}
+		if raw.Created != "" {
+			if ts, err := time.Parse(time.RFC3339Nano, raw.Created); err == nil {
+				summary.Created = ts
+			}
+		}
+		if raw.State != nil {
+			summary.State = strings.ToLower(string(raw.State.Status))
+			summary.Status = formatInspectStatus(raw.State)
+		}
+	}
+
+	if summary.Name == "" {
+		summary.Name = opts.Name
+	}
+	if summary.Name == "" {
+		summary.Name = summary.ShortID
+	}
+	if raw.Config != nil && raw.Config.Image != "" {
+		summary.Image = raw.Config.Image
+	}
+	if raw.NetworkSettings != nil {
+		summary.Ports = mapPortMap(raw.NetworkSettings)
+	}
+
+	return summary
+}
+
 // ContainerLogs inspects the container to detect TTY mode and opens its log stream.
 func (c *sdkClient) ContainerLogs(ctx context.Context, id string, opts LogOptions) (io.ReadCloser, bool, error) {
 	info, err := c.sdk.ContainerInspect(ctx, id)

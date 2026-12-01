@@ -11,6 +11,7 @@ A cross-platform Terminal UI for managing Docker containers, images, networks, a
 - Non-TTY/TTY logs with `stdcopy` demultiplexing, follow mode, and bounded buffering
 - Live CPU, memory, network, block I/O, and PID statistics
 - Image, network, and volume lists with removal and prune
+- Run a container from an image (`r` on the Images tab): asks for a name only, then creates and starts it detached
 - Image pull with streamed progress and in-stream error reporting
 - Multi-host profiles with lazy clients and safe switching
 - Compose view: inspect a project's services and states, then `u` up / `d` down
@@ -102,6 +103,7 @@ Host switching is available in the TUI with `h`. Clients are created lazily; swi
 | `b` | Build an image (Images tab) |
 | `T` | Tag the selected image (Images tab) |
 | `D` | Fetch disk usage and backfill real sizes |
+| `r` | Run a container from the selected image (Images tab): asks for a name only (empty = daemon-generated), then creates and starts it detached. On the Containers tab `r` still restarts. |
 | `PgUp` / `PgDn` | Page through long lists |
 | `R` / `Ctrl+R` | Refresh current list |
 | `?` | Help |

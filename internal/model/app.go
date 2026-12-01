@@ -217,9 +217,15 @@ type App struct {
 
 	pruneModal pruneModal
 	createForm createForm
+	runForm    runForm
 	build      buildState
 	buildForm  buildForm
 	diskUsage  *DiskUsageReport
+
+	// highlightContainerID is set after a container is created from an image so
+	// the next container list refresh can move the cursor onto it. It is
+	// consumed (cleared) as soon as the highlight is applied.
+	highlightContainerID string
 
 	// Phase 4B: interactive exec.
 	execForm   execForm
@@ -387,6 +393,7 @@ func (m App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.containers = msg.containers
 		m.loaded[resContainers] = true
+		m.applyContainerHighlight()
 		return m.finishListFetch(resContainers, msg.fetchedAt)
 
 	case imagesMsg:
@@ -514,6 +521,9 @@ func (m App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 	case createResultMsg:
 		return m.handleCreateResult(msg)
+
+	case runResultMsg:
+		return m.handleRunResult(msg)
 
 	case buildStartedMsg:
 		if m.staleHostGen(msg.hostGen) {
@@ -723,6 +733,10 @@ func (m App) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	if m.createForm.open {
 		return m.handleCreateFormKey(msg)
+	}
+
+	if m.runForm.open {
+		return m.handleRunFormKey(msg)
 	}
 
 	if m.buildForm.open {
@@ -950,6 +964,11 @@ func (m App) handleListKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.containerLifecycleKey("start")
 	case key.Matches(msg, m.keys.Stop):
 		return m.containerLifecycleKey("stop")
+	// `r` is shared: it runs the selected image on the Images tab and restarts
+	// the selected container everywhere else. requestRun toasts a hint when it
+	// is reached on a tab that cannot run images (e.g. a custom run key).
+	case key.Matches(msg, m.keys.Run) && (m.resource == resImages || !key.Matches(msg, m.keys.Restart)):
+		return m.requestRun()
 	case key.Matches(msg, m.keys.Restart):
 		return m.containerLifecycleKey("restart")
 	case key.Matches(msg, m.keys.Compose):
@@ -1119,6 +1138,12 @@ func (m App) listExtraLines() int {
 			extra++
 		}
 	}
+	if m.runForm.open {
+		extra += 3 // title + name + hint
+		if m.runForm.inlineErr != "" {
+			extra++
+		}
+	}
 	if m.resource == resImages && (m.pull.promptOpen || m.pull.active || m.build.active || m.buildForm.open) {
 		extra++
 		if m.buildForm.open && m.buildForm.kind == buildFormBuild {
@@ -1186,6 +1211,30 @@ func (m *App) clampCursor() {
 		m.cursors[m.resource] = n - 1
 	}
 	m.adjustOffset()
+}
+
+// applyContainerHighlight moves the container cursor onto highlightContainerID
+// and consumes it. It runs right after the container list is replaced, before
+// the cursor is clamped, so the new container is selected and scrolled into
+// view. A missing ID (list not yet refreshed) simply drops the highlight.
+func (m *App) applyContainerHighlight() {
+	if m.highlightContainerID == "" {
+		return
+	}
+	id := m.highlightContainerID
+	m.highlightContainerID = ""
+	if m.resource != resContainers {
+		return
+	}
+	for i, c := range m.filteredContainers() {
+		if c.ID != id {
+			continue
+		}
+		m.cursors[resContainers] = i
+		m.page[resContainers] = i / paginationLimit
+		m.adjustOffset()
+		return
+	}
 }
 
 func (m *App) adjustOffset() {

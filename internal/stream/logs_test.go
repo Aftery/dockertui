@@ -51,6 +51,9 @@ func (f *fakeDockerClient) ContainerRemove(context.Context, string, bool) error 
 func (f *fakeDockerClient) ContainerInspect(context.Context, string) (dockerx.ContainerDetail, error) {
 	return dockerx.ContainerDetail{}, nil
 }
+func (f *fakeDockerClient) ContainerCreate(context.Context, dockerx.ContainerCreateOptions) (dockerx.ContainerSummary, error) {
+	return dockerx.ContainerSummary{}, nil
+}
 func (f *fakeDockerClient) ContainerLogs(ctx context.Context, id string, opts dockerx.LogOptions) (io.ReadCloser, bool, error) {
 	return f.logsFn(ctx, id, opts)
 }

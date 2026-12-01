@@ -105,6 +105,10 @@ type fakeClient struct {
 	createdNetworks  []networkCreateCall
 	createdVolumes   []volumeCreateCall
 
+	containerCreateErr     error
+	containerCreateSummary dockerx.ContainerSummary
+	createdContainers      []containerCreateCall
+
 	buildEvents []BuildProgress
 	buildErr    error
 	buildOpts   []ImageBuildOptions
@@ -151,6 +155,11 @@ type volumeCreateCall struct {
 	Name   string
 	Driver string
 	Labels map[string]string
+}
+
+type containerCreateCall struct {
+	Name     string
+	ImageRef string
 }
 
 type tagCall struct {
@@ -359,6 +368,20 @@ func (f *fakeClient) VolumeCreate(_ context.Context, name, driver string, labels
 		return dockerx.VolumeSummary{}, f.volumeCreateErr
 	}
 	return dockerx.VolumeSummary{Name: name, Driver: driver}, nil
+}
+
+func (f *fakeClient) ContainerCreate(_ context.Context, opts dockerx.ContainerCreateOptions) (dockerx.ContainerSummary, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.createdContainers = append(f.createdContainers, containerCreateCall{Name: opts.Name, ImageRef: opts.ImageRef})
+	if f.containerCreateErr != nil {
+		return dockerx.ContainerSummary{}, f.containerCreateErr
+	}
+	summary := f.containerCreateSummary
+	if summary.ID == "" && summary.Name == "" {
+		summary = dockerx.ContainerSummary{ID: "created-container-id", ShortID: "created-conta", Name: opts.Name, Image: opts.ImageRef, State: "created"}
+	}
+	return summary, nil
 }
 
 func (f *fakeClient) ImageBuild(_ context.Context, _ io.Reader, opts ImageBuildOptions) (<-chan BuildProgress, context.CancelFunc, error) {

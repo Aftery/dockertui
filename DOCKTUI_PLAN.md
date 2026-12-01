@@ -607,5 +607,46 @@ PASS
 | `GOOS=darwin GOARCH=arm64` 交叉编译 | rc=0 | Phase 4B 记录 |
 | `DOCKER_INTEGRATION=1 go test -race -run TestIntegration ./internal/dockerx/` | 全部 ok（含真机 exec） | Phase 4B 记录（Task 5 期间 daemon 不可用，未重跑） |
 
+## 19. 镜像运行容器（最小版）变更清单
+
+> 2026-12-01。Images tab 按 `r` 从选中镜像创建并启动容器（`docker run -d` 语义）。
+
+**新增文件**
+
+| 文件 | 职责 |
+|---|---|
+| `internal/model/run_form.go` | `runForm` 状态、`openRunForm` / `handleRunFormKey` / `submitRunForm` / `runCmdHost` / `handleRunResult` / `renderRunFormLine` |
+| `internal/dockerx/containers_create_test.go` | httptest 覆盖创建成功、空名、inspect 失败回退、daemon 报错 |
+| `internal/model/run_form_test.go` | 表单交互、create+start 两种结果、输入态独占、stale hostGen、高亮消费 |
+| `internal/ui/keys_run_test.go` | `r` 默认值、`run` 覆盖、与同 tab 键位无冲突 |
+
+**修改文件**
+
+| 文件 | 变更 |
+|---|---|
+| `internal/dockerx/client.go` | 新增 `ContainerCreateOptions` DTO；`Client` 接口新增 `ContainerCreate` |
+| `internal/dockerx/containers.go` | `ContainerCreate` 实现 + `minimalContainerSummary` / `mapInspectToSummary` 辅助 |
+| `internal/model/app.go` | `runForm`、`highlightContainerID` 字段；按键优先级与分发；覆盖层渲染；`listExtraLines`；`applyContainerHighlight` |
+| `internal/model/phase4a_contract.go` | `containerCreator` 能力接口（`ContainerCreate` + `ContainerStart`） |
+| `internal/model/phase4a_dispatch.go` | `requestRun`（仅 Images tab） |
+| `internal/ui/keys.go` | `KeyMap.Run`，默认 `r`，支持 `run` 覆盖 |
+| `internal/model/mouse.go` | `modalOpen()` 纳入 `runForm.open` |
+| `internal/model/help.go` | 帮助页新增运行镜像条目 |
+| `internal/model/list_view.go` | Images tab 状态栏 hint 加 `r:运行` |
+| `internal/model/app_test.go` | `fakeClient` 补 `ContainerCreate` 记录与可配置返回 |
+| `internal/stream/logs_test.go` | `fakeDockerClient` 补 `ContainerCreate` 空实现（接口新增方法所致） |
+| `internal/model/phase2_test.go` | `TestPhase2ContainerOnlyKeysAreNoOpsOnOtherResources` 跳过 Images tab 的 `r`（该组合现在是 Run） |
+| `README.md` | Features + 键位表新增运行镜像 |
+
+**关键设计**
+
+- **create + start 两步**：Engine API 的 create 只创建不启动，因此 `runCmdHost` 在 create 成功后立即 `ContainerStart`。start 失败时容器已存在，UI 用 error toast 明确「已创建但启动失败」，仍然切到容器列表并高亮，不谎报成功。
+- **键位复用 `r`**：Images tab 走 Run，容器 tab 走 Restart，靠 `resource` 判定分流；`run` 可覆盖成其他键。
+- **高亮一次性消费**：`highlightContainerID` 在 `containersMsg` 处理时定位 cursor 并清空，且在 `clampCursor` 之前执行，不破坏既有游标逻辑。
+- **空名语义**：留空即传空串，由 daemon 生成名字。
+- **dangling 镜像**：无 `RepoTags` 时用 `ShortID` 运行，并 toast 说明。
+
+**范围外（后续里程碑）**：端口映射、环境变量、挂载、restart 策略、网络选择、entrypoint 覆盖。
+
 **剩余开放问题（不阻塞开工，实现中确认）**
 - `golangci-lint` 未在本机安装，`make lint` 待环境具备后执行。

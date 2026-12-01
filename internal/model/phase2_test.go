@@ -938,6 +938,11 @@ func TestPhase2ContainerOnlyKeysAreNoOpsOnOtherResources(t *testing.T) {
 
 	for _, res := range []resourceKind{resImages, resNetworks, resVolumes} {
 		for _, r := range []rune{'s', 'S', 'x', 'r', 'l', 't'} {
+			// 'r' is no longer container-only on the Images tab: it opens the
+			// run-image form there (see run_form.go). It stays a no-op elsewhere.
+			if res == resImages && r == 'r' {
+				continue
+			}
 			m := newPhase2App(t, fc)
 			m.resource = res
 			next, cmd := m.Update(phase2Key(r))

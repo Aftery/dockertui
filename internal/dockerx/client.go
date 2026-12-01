@@ -35,6 +35,12 @@ type ContainerSummary struct {
 	Created time.Time
 }
 
+// ContainerCreateOptions configures creating a container from an image.
+type ContainerCreateOptions struct {
+	Name     string // empty = daemon-generated
+	ImageRef string
+}
+
 // LogStreamKind identifies the output stream a log line originated from.
 type LogStreamKind string
 
@@ -218,6 +224,7 @@ type Client interface {
 	ContainerRestart(ctx context.Context, id string, timeout *int) error
 	ContainerRemove(ctx context.Context, id string, force bool) error
 	ContainerInspect(ctx context.Context, id string) (ContainerDetail, error)
+	ContainerCreate(ctx context.Context, opts ContainerCreateOptions) (ContainerSummary, error)
 	ContainerLogs(ctx context.Context, id string, opts LogOptions) (io.ReadCloser, bool, error) // bool = isTTY
 	ContainerStats(ctx context.Context, id string, stream bool) (io.ReadCloser, error)
 	// Exec attaches a live exec session; ExecCommand runs one without a TTY.

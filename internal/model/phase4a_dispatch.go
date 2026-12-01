@@ -25,6 +25,15 @@ func (m App) requestBuild() (tea.Model, tea.Cmd) {
 	return m.openBuildForm()
 }
 
+// requestRun opens the run form that creates a container from the selected
+// image (Images tab only).
+func (m App) requestRun() (tea.Model, tea.Cmd) {
+	if m.resource != resImages {
+		return m.toastModel(toastInfo, "仅镜像支持运行（Tab 切换到 Images）")
+	}
+	return m.openRunForm()
+}
+
 // requestTag opens the image tag form for the selected image (Images tab only).
 func (m App) requestTag() (tea.Model, tea.Cmd) {
 	if m.resource != resImages {

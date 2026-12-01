@@ -36,6 +36,8 @@ type KeyMap struct {
 	Create       key.Binding
 	Build        key.Binding
 	Tag          key.Binding
+	// Run creates a container from the selected image.
+	Run          key.Binding
 	DiskUsage    key.Binding
 	PageUp       key.Binding
 	PageDown     key.Binding
@@ -150,6 +152,10 @@ func DefaultKeyMap(overrides map[string]string) KeyMap {
 			key.WithKeys("T"),
 			key.WithHelp("T", "镜像打标签"),
 		),
+		Run: key.NewBinding(
+			key.WithKeys("r"),
+			key.WithHelp("r", "运行镜像"),
+		),
 		DiskUsage: key.NewBinding(
 			key.WithKeys("D"),
 			key.WithHelp("D", "磁盘用量"),
@@ -232,6 +238,7 @@ func DefaultKeyMap(overrides map[string]string) KeyMap {
 	applyOverride(&km.Create, overrides["create"])
 	applyOverride(&km.Build, overrides["build"])
 	applyOverride(&km.Tag, overrides["tag"])
+	applyOverride(&km.Run, overrides["run"])
 	applyOverride(&km.DiskUsage, overrides["disk_usage"])
 	applyOverride(&km.PageUp, overrides["page_up"])
 	applyOverride(&km.PageDown, overrides["page_down"])

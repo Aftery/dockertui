@@ -34,6 +34,13 @@ type volumeCreator interface {
 	VolumeCreate(ctx context.Context, name, driver string, labels map[string]string) (dockerx.VolumeSummary, error)
 }
 
+// containerCreator creates a container from an image and starts it, matching
+// the "docker run -d" semantics the Images tab exposes.
+type containerCreator interface {
+	ContainerCreate(ctx context.Context, opts dockerx.ContainerCreateOptions) (dockerx.ContainerSummary, error)
+	ContainerStart(ctx context.Context, id string) error
+}
+
 type imageBuilder interface {
 	ImageBuild(ctx context.Context, tarContext io.Reader, opts ImageBuildOptions) (<-chan BuildProgress, context.CancelFunc, error)
 }

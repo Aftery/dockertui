@@ -39,6 +39,9 @@ func (m App) renderListStatusLine() string {
 	if m.createForm.open {
 		return m.renderCreateFormLine()
 	}
+	if m.runForm.open {
+		return m.renderRunFormLine()
+	}
 	if m.resource == resImages {
 		if m.buildForm.open {
 			return m.renderBuildFormLine()
@@ -143,8 +146,8 @@ func (m App) resourceCounts() string {
 func (m App) listHints() (short, full string) {
 	switch m.resource {
 	case resImages:
-		return "P:拉取 b:构建 T:tag d:删除 C:Compose /:过滤 h:主机 ?:帮助",
-			"j/k:移动 Enter:详情 P:拉取 b:构建 T:tag d:删除 p:清理 C:Compose D:磁盘 /:过滤 h:切换主机 E:事件 Tab:切换资源 R:刷新 ?:帮助 q:退出"
+		return "r:运行 P:拉取 b:构建 T:tag d:删除 C:Compose /:过滤 h:主机 ?:帮助",
+			"j/k:移动 Enter:详情 r:运行 P:拉取 b:构建 T:tag d:删除 p:清理 C:Compose D:磁盘 /:过滤 h:切换主机 E:事件 Tab:切换资源 R:刷新 ?:帮助 q:退出"
 	case resNetworks:
 		return "n:创建 d:删除 p:清理 C:Compose /:过滤 h:主机 ?:帮助",
 			"j/k:移动 Enter:详情 n:创建 d:删除 p:清理 C:Compose D:磁盘 /:过滤 h:切换主机 E:事件 Tab:切换资源 R:刷新 ?:帮助 q:退出"
@@ -163,7 +166,7 @@ func (m App) listHints() (short, full string) {
 func (m App) minimalHints() string {
 	switch m.resource {
 	case resImages:
-		return "P:拉取 b:构建 h:主机 ?:帮助"
+		return "r:运行 P:拉取 b:构建 h:主机 ?:帮助"
 	case resNetworks, resVolumes:
 		return "n:创建 h:主机 ?:帮助"
 	default:

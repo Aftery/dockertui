@@ -73,6 +73,7 @@ func (h helpOverlay) View(width, height int, keys ui.KeyMap, theme ui.Theme) str
 				{keys.Prune.Help().Key, "清理未使用资源（容器 tab 为 system prune）"},
 				{keys.Create.Help().Key, "创建网络 / 数据卷（仅对应 tab）"},
 				{keys.Build.Help().Key, "构建镜像（仅 Images）"},
+				{keys.Run.Help().Key, "用选中镜像运行容器（仅 Images）"},
 				{keys.Tag.Help().Key, "给选中镜像打标签（仅 Images）"},
 				{keys.DiskUsage.Help().Key, "拉取 /system/df 真实用量并回填大小"},
 				{keys.Filter.Help().Key, "过滤当前列表（Esc 清除，Enter 保留）"},
